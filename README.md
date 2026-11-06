@@ -16,7 +16,15 @@ Administration, Education) × 4 divisions × 4 subdivisions (a–d).
 | `apps/desktop` | Electron client: hardened main process, sandboxed preload, React renderer |
 | `docs/` | Phase 0 blueprint, Phase 1 report, traceability matrix |
 
-## Run it (macOS / Windows / Linux, Node ≥ 22)
+## Quick start on macOS
+
+Double-click **`Open MOHAN.command`** in Finder. It installs dependencies on first run, starts the
+API in the background, rebuilds and opens the desktop app. Double-click **`Close MOHAN.command`** to
+shut both down cleanly. Logs are in `.run/` (`api.log`, `desktop.log`, `build.log`).
+
+If macOS blocks the file the first time, right-click it → **Open**.
+
+## Run it manually (macOS / Windows / Linux, Node ≥ 22)
 
 ```bash
 npm install
