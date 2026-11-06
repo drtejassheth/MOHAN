@@ -39,11 +39,11 @@ REQ-Adm2a-001,Adm,Adm2,Adm2a,"Charge capture, tariffs, packages, and itemized bi
 REQ-Adm2b-001,Adm,Adm2,Adm2b,"Payments, deposits, settlement, refunds, and receivables",2,TBD,,planned,
 REQ-Adm2c-001,Adm,Adm2,Adm2c,"Insurance, TPAs, pre-authorization, claims, and denials",5,TBD,,planned,
 REQ-Adm2d-001,Adm,Adm2,Adm2d,"Doctor payouts, cost centers, and accounting integration",5,TBD,,planned,
-REQ-Adm3a-001,Adm,Adm3,Adm3a,"Identity, access, SSO, MFA, and break-glass access",1,TBD,,planned,
+REQ-Adm3a-001,Adm,Adm3,Adm3a,"Identity, access, SSO, MFA, and break-glass access",1,TBD,Adm3c,partial,auth/break-glass tests; smoke test (docs/01-phase1-foundation.md)
 REQ-Adm3b-001,Adm,Adm3,Adm3b,"Interoperability, health standards, and integration gateways",4,TBD,,planned,
-REQ-Adm3c-001,Adm,Adm3,Adm3c,"Infrastructure, recovery, telemetry, IT assets, and helpdesk",1,TBD,,planned,
-REQ-Adm3d-001,Adm,Adm3,Adm3d,"Cybersecurity, audit, threat detection, and incident response",1,TBD,,planned,
-REQ-Adm4a-001,Adm,Adm4,Adm4a,"Item, vendor, manufacturer, and contract masters",1,TBD,,planned,
+REQ-Adm3c-001,Adm,Adm3,Adm3c,"Infrastructure, recovery, telemetry, IT assets, and helpdesk",1,TBD,,partial,outbox/task/taxonomy tests; smoke test (docs/01-phase1-foundation.md)
+REQ-Adm3d-001,Adm,Adm3,Adm3d,"Cybersecurity, audit, threat detection, and incident response",1,TBD,Adm3a,partial,audit append-only + chain tests (docs/01-phase1-foundation.md)
+REQ-Adm4a-001,Adm,Adm4,Adm4a,"Item, vendor, manufacturer, and contract masters",1,TBD,Adm3a;Adm3c;Adm3d,partial,item idempotency/scope tests (docs/01-phase1-foundation.md)
 REQ-Adm4b-001,Adm,Adm4,Adm4b,"Requisitions, purchasing, goods receipt, and vendor matching",5,TBD,,planned,
 REQ-Adm4c-001,Adm,Adm4,Adm4c,"Stock ledger, batch/expiry control, FEFO, and reconciliation",2,TBD,,planned,
 REQ-Adm4d-001,Adm,Adm4,Adm4d,"Reservation, issue, consumption, returns, and charge linkage",2,TBD,,planned,

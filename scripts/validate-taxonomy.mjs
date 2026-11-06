@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Validates the MOHAN ring catalog (acceptance scenario #19) and emits the
 // traceability matrix skeleton. Usage: node scripts/validate-taxonomy.mjs [catalog.json] [--matrix out.csv]
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const matrixIdx = args.indexOf('--matrix');
@@ -62,8 +62,21 @@ console.log(`OK: 4 rings, 16 divisions, ${seen.size} subdivisions (catalog ${cat
 if (matrixOut) {
   const esc = s => `"${String(s).replace(/"/g, '""')}"`;
   const header = 'req_id,ring,division,subdivision,title,phase,owner,dependencies,status,acceptance_evidence';
-  const lines = rows.map(r =>
-    [`REQ-${r.subdivision}-001`, r.ring, r.division, r.subdivision, esc(r.name), r.phase, 'TBD', '', 'planned', ''].join(','));
+  // Preserve hand-maintained columns (owner, dependencies, status, evidence) from an existing matrix;
+  // only the catalogue-derived columns are regenerated. The last four columns never contain commas
+  // inside quotes in practice, so they are taken from the end of each line.
+  const kept = new Map();
+  if (existsSync(matrixOut)) {
+    for (const line of readFileSync(matrixOut, 'utf8').split('\n').slice(1).filter(Boolean)) {
+      const cells = line.split(',');
+      kept.set(cells[0], cells.slice(-4));
+    }
+  }
+  const lines = rows.map(r => {
+    const id = `REQ-${r.subdivision}-001`;
+    const [owner, deps, status, evidence] = kept.get(id) ?? ['TBD', '', 'planned', ''];
+    return [id, r.ring, r.division, r.subdivision, esc(r.name), r.phase, owner, deps, status, evidence].join(',');
+  });
   writeFileSync(matrixOut, [header, ...lines].join('\n') + '\n');
-  console.log(`Wrote ${lines.length} rows to ${matrixOut}`);
+  console.log(`Wrote ${lines.length} rows to ${matrixOut} (${kept.size} existing rows' status preserved)`);
 }
