@@ -31,6 +31,7 @@ describe('ring catalog', () => {
 
   it('detects an incomplete catalog', async () => {
     await expect(env.db.tx(async q => {
+      await q.query(`DELETE FROM role_permission WHERE permission_code LIKE 'Edu4d:%'`);
       await q.query(`DELETE FROM permission WHERE owner_code = 'Edu4d'`);
       await q.query(`DELETE FROM ring_subdivision WHERE code = 'Edu4d'`);
       await q.query('SELECT mohan_validate_catalog()');

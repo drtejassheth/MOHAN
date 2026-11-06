@@ -27,6 +27,10 @@ export const ROLES: Record<string, { name: string; description: string; permissi
     permissions: ['Adm3c:task.create', ...q(['Med4c'])] },
   mrd: { name: 'Medical records / MLC officer', description: 'Medico-legal case work (Adm1b)',
     permissions: ['Adm3c:task.create', ...q(['Adm1b'])] },
+  // DEVELOPMENT ONLY: every permission, for walking through the whole app. Breaks separation of duties by design,
+  // so it is only seeded into development databases (see server.ts: PGlite or MOHAN_SEED=1). Never grant in production.
+  dev_master: { name: 'DEV master (all permissions)', description: 'Development walk-through account — not for production',
+    permissions: [...Object.keys(PERMISSIONS), ...SUBDIVISIONS.flatMap(s => [queuePermission(s.code, 'view'), queuePermission(s.code, 'work')])] },
   storekeeper: { name: 'Stores / inventory', description: 'Item masters and stock',
     permissions: ['Adm4a:item.read', 'Adm4a:item.create', 'Adm3c:task.create', ...q(['Adm4a', 'Adm4c', 'Adm4d'])] },
   housekeeping_supervisor: { name: 'Housekeeping supervisor', description: 'Cleaning and bed turnaround',
@@ -50,6 +54,7 @@ export const DEV_USERS: { username: string; displayName: string; roles: { role: 
   { username: 'cmo.demo', displayName: 'Demo Clinical Governance Lead', roles: [{ role: 'clinical_governance', facility: 'FAC-01' }] },
   { username: 'bb.demo', displayName: 'Demo Blood Bank Officer', roles: [{ role: 'blood_bank', facility: 'FAC-01' }] },
   { username: 'mrd.demo', displayName: 'Demo MLC Officer', roles: [{ role: 'mrd', facility: 'FAC-01' }] },
+  { username: 'master.demo', displayName: 'DEV Master (all access)', roles: [{ role: 'dev_master', facility: 'FAC-01' }, { role: 'dev_master', facility: 'FAC-02' }] },
 ];
 
 /** Register every clinical content version from the shared registry (approval state is never overwritten). */
