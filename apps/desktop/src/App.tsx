@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { errorText, fmtTime, invoke, type ConnectionStatus } from './api';
 import { Home, RingView, SubdivisionView } from './screens';
+import { EpisodeView } from './med1/Episode';
+import { CodeRunner } from './med1/CodeRunner';
 
 export interface Me {
   user: { id: string; username: string; displayName: string };
@@ -13,7 +15,8 @@ export interface Me {
 export interface Sub { code: string; name: string; phase: number; canView: boolean; canWork: boolean }
 export interface Division { code: string; name: string; subdivisions: Sub[] }
 export interface Ring { code: string; name: string; divisions: Division[] }
-export type Route = { kind: 'home' } | { kind: 'ring'; code: string } | { kind: 'sub'; code: string };
+export type Route = { kind: 'home' } | { kind: 'ring'; code: string } | { kind: 'sub'; code: string }
+  | { kind: 'episode'; id: string } | { kind: 'code'; id: string } | { kind: 'practice'; population: 'adult' | 'paediatric' };
 
 export function App() {
   const [status, setStatus] = useState<ConnectionStatus | null>(null);
@@ -117,7 +120,7 @@ function Login({ status, notice, onLoggedIn }: { status: ConnectionStatus | null
 
 function Shell(props: { me: Me; rings: Ring[]; status: ConnectionStatus | null; route: Route; setRoute: (r: Route) => void; onLogout: () => void; refreshMe: () => Promise<void> }) {
   const { me, rings, status, route, setRoute, onLogout, refreshMe } = props;
-  const activeRing = route.kind === 'ring' ? route.code : route.kind === 'sub' ? route.code.slice(0, 3) : null;
+  const activeRing = route.kind === 'ring' ? route.code : route.kind === 'sub' ? route.code.slice(0, 3) : route.kind === 'home' ? null : 'Med';
   return (
     <>
       <header className="topbar">
@@ -158,7 +161,10 @@ function Shell(props: { me: Me; rings: Ring[]; status: ConnectionStatus | null; 
         <main className="content">
           {route.kind === 'home' && <Home me={me} rings={rings} setRoute={setRoute} />}
           {route.kind === 'ring' && <RingView ring={rings.find(r => r.code === route.code)!} setRoute={setRoute} />}
-          {route.kind === 'sub' && <SubdivisionView key={route.code} me={me} rings={rings} code={route.code} refreshMe={refreshMe} />}
+          {route.kind === 'sub' && <SubdivisionView key={route.code} me={me} rings={rings} code={route.code} refreshMe={refreshMe} setRoute={setRoute} />}
+          {route.kind === 'episode' && <EpisodeView key={route.id} id={route.id} me={me} setRoute={setRoute} />}
+          {route.kind === 'code' && <CodeRunner key={route.id} id={route.id} setRoute={setRoute} />}
+          {route.kind === 'practice' && <CodeRunner key="practice" practice={{ population: route.population }} setRoute={setRoute} />}
         </main>
       </div>
     </>

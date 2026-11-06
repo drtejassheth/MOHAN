@@ -3,8 +3,9 @@
 Connected hospital operations platform organised as four process rings (Medical, Maintenance,
 Administration, Education) × 4 divisions × 4 subdivisions (a–d).
 
-> **Status: Phase 1 foundation — development build.** Synthetic data only. Not clinically validated,
-> not certified, not production ready. See [docs/01-phase1-foundation.md](docs/01-phase1-foundation.md).
+> **Status: development build** — Phase 1 foundation plus the Medical-ring emergency modules (ED triage/board,
+> trauma & MTP, burns, ACLS code runner, protocol registry). Synthetic data only; protocols await clinical-governance
+> approval. See [docs/01-phase1-foundation.md](docs/01-phase1-foundation.md) and [docs/02-med1-emergency.md](docs/02-med1-emergency.md).
 
 ## Layout
 
@@ -56,7 +57,7 @@ DATABASE_URL=postgres://mohan:***@db-host:5432/mohan MOHAN_SEED=1 npm run api:de
 npm run typecheck && npm test
 ```
 
-Runs the taxonomy validator, 32 API tests (against in-memory PostgreSQL) and 5 IPC contract tests.
+Runs the taxonomy validator, 27 clinical-rule tests, 47 API tests (against in-memory PostgreSQL) and 6 IPC contract tests.
 Electron end-to-end smoke test (needs the API running):
 
 ```bash

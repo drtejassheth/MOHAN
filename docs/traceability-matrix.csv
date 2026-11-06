@@ -1,8 +1,8 @@
 req_id,ring,division,subdivision,title,phase,owner,dependencies,status,acceptance_evidence
-REQ-Med1a-001,Med,Med1,Med1a,"Emergency registration, triage, and ED flow",3,TBD,,planned,
-REQ-Med1b-001,Med,Med1,Med1b,"Trauma assessment and massive transfusion coordination",3,TBD,,planned,
-REQ-Med1c-001,Med,Med1,Med1c,"Burn assessment, treatment planning, and follow-up",3,TBD,,planned,
-REQ-Med1d-001,Med,Med1,Med1d,"ACLS, PALS, and PLS code runners",3,TBD,,planned,
+REQ-Med1a-001,Med,Med1,Med1a,"Emergency registration, triage, and ED flow",3,TBD,Adm1a;Adm3c;Edu3d,partial,med1.test.ts registration/triage/flow; Electron walk-through (docs/02-med1-emergency.md)
+REQ-Med1b-001,Med,Med1,Med1b,"Trauma assessment and massive transfusion coordination",3,TBD,Med1a;Med4c;Edu3d,partial,med1.test.ts trauma/MTP; clinical.test.ts GCS/shock (docs/02-med1-emergency.md)
+REQ-Med1c-001,Med,Med1,Med1c,"Burn assessment, treatment planning, and follow-up",3,TBD,Med1a;Edu3d,partial,med1.test.ts burns; clinical.test.ts TBSA/fluids/sepsis (docs/02-med1-emergency.md)
+REQ-Med1d-001,Med,Med1,Med1d,"ACLS, PALS, and PLS code runners",3,TBD,Med1a;Edu2d;Edu3d,partial,med1.test.ts code runner; clinical.test.ts ACLS prompts (docs/02-med1-emergency.md)
 REQ-Med2a-001,Med,Med2,Med2a,"OPD consultation and shared longitudinal clinical workspace",2,TBD,,planned,
 REQ-Med2b-001,Med,Med2,Med2b,"Occupational health and statutory examinations",4,TBD,,planned,
 REQ-Med2c-001,Med,Med2,Med2c,"Infection prevention and antimicrobial stewardship",4,TBD,,planned,
@@ -39,11 +39,11 @@ REQ-Adm2a-001,Adm,Adm2,Adm2a,"Charge capture, tariffs, packages, and itemized bi
 REQ-Adm2b-001,Adm,Adm2,Adm2b,"Payments, deposits, settlement, refunds, and receivables",2,TBD,,planned,
 REQ-Adm2c-001,Adm,Adm2,Adm2c,"Insurance, TPAs, pre-authorization, claims, and denials",5,TBD,,planned,
 REQ-Adm2d-001,Adm,Adm2,Adm2d,"Doctor payouts, cost centers, and accounting integration",5,TBD,,planned,
-REQ-Adm3a-001,Adm,Adm3,Adm3a,"Identity, access, SSO, MFA, and break-glass access",1,TBD,Adm3c,partial,auth/break-glass tests; smoke test (docs/01-phase1-foundation.md)
+REQ-Adm3a-001,Adm,Adm3,Adm3a,"Identity, access, SSO, MFA, and break-glass access",1,TBD,,planned,
 REQ-Adm3b-001,Adm,Adm3,Adm3b,"Interoperability, health standards, and integration gateways",4,TBD,,planned,
-REQ-Adm3c-001,Adm,Adm3,Adm3c,"Infrastructure, recovery, telemetry, IT assets, and helpdesk",1,TBD,,partial,outbox/task/taxonomy tests; smoke test (docs/01-phase1-foundation.md)
-REQ-Adm3d-001,Adm,Adm3,Adm3d,"Cybersecurity, audit, threat detection, and incident response",1,TBD,Adm3a,partial,audit append-only + chain tests (docs/01-phase1-foundation.md)
-REQ-Adm4a-001,Adm,Adm4,Adm4a,"Item, vendor, manufacturer, and contract masters",1,TBD,Adm3a;Adm3c;Adm3d,partial,item idempotency/scope tests (docs/01-phase1-foundation.md)
+REQ-Adm3c-001,Adm,Adm3,Adm3c,"Infrastructure, recovery, telemetry, IT assets, and helpdesk",1,TBD,,planned,
+REQ-Adm3d-001,Adm,Adm3,Adm3d,"Cybersecurity, audit, threat detection, and incident response",1,TBD,,planned,
+REQ-Adm4a-001,Adm,Adm4,Adm4a,"Item, vendor, manufacturer, and contract masters",1,TBD,,planned,
 REQ-Adm4b-001,Adm,Adm4,Adm4b,"Requisitions, purchasing, goods receipt, and vendor matching",5,TBD,,planned,
 REQ-Adm4c-001,Adm,Adm4,Adm4c,"Stock ledger, batch/expiry control, FEFO, and reconciliation",2,TBD,,planned,
 REQ-Adm4d-001,Adm,Adm4,Adm4d,"Reservation, issue, consumption, returns, and charge linkage",2,TBD,,planned,
@@ -58,7 +58,7 @@ REQ-Edu2d-001,Edu,Edu2,Edu2d,"Performance assessment, feedback, and debriefing",
 REQ-Edu3a-001,Edu,Edu3,Edu3a,"Study registry, ethics approval, and authorized purpose",6,TBD,,planned,
 REQ-Edu3b-001,Edu,Edu3,Edu3b,"Controlled research datasets and de-identification",6,TBD,,planned,
 REQ-Edu3c-001,Edu,Edu3,Edu3c,"Research provenance, audit, disclosure, and operational safeguards",6,TBD,,planned,
-REQ-Edu3d-001,Edu,Edu3,Edu3d,"SOP and protocol micro-library",3,TBD,,planned,
+REQ-Edu3d-001,Edu,Edu3,Edu3d,"SOP and protocol micro-library",3,TBD,Adm3a,partial,med1.test.ts approval/conflict; registry test (docs/02-med1-emergency.md)
 REQ-Edu4a-001,Edu,Edu4,Edu4a,"Approved patient education content",2,TBD,,planned,
 REQ-Edu4b-001,Edu,Edu4,Edu4b,"Personalized assignment, language, and accessibility",2,TBD,,planned,
 REQ-Edu4c-001,Edu,Edu4,Edu4c,"Print and secure digital delivery",6,TBD,,planned,

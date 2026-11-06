@@ -10,6 +10,10 @@ import { outboxStatus } from './platform/outbox.js';
 import { registerItemRoutes } from './modules/items.js';
 import { registerSecurityRoutes } from './modules/security.js';
 import { registerTaskRoutes } from './modules/tasks.js';
+import { registerEdRoutes } from './modules/ed.js';
+import { registerBurnRoutes } from './modules/burns.js';
+import { registerCodeRoutes } from './modules/codes.js';
+import { registerContentRoutes } from './modules/content.js';
 
 declare module 'fastify' {
   interface FastifyRequest { ctx?: RequestContext; correlationId: string }
@@ -54,6 +58,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Pro
       return reply.code(e.statusCode ?? 400).send({ error: { code: 'bad_request', message: e.message ?? 'Bad request', correlationId } });
     }
     req.log.error({ err, correlationId }, 'unhandled error');
+    if (process.env.MOHAN_DEBUG_ERRORS) console.error('[unhandled]', err);
     return reply.code(500).send({ error: { code: 'internal', message: 'Internal error', correlationId } });
   });
 
@@ -137,6 +142,10 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Pro
   registerItemRoutes(app, deps);
   registerTaskRoutes(app, deps);
   registerSecurityRoutes(app, deps);
+  registerEdRoutes(app, deps);
+  registerBurnRoutes(app, deps);
+  registerCodeRoutes(app, deps);
+  registerContentRoutes(app, deps);
 
   return app;
 }

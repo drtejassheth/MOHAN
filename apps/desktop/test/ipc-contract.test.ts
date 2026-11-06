@@ -20,17 +20,29 @@ describe('IPC allowlist', () => {
   });
 
   it('maps every op to a fixed /v1 route the renderer cannot change', () => {
+    const sampleFor: Record<string, unknown> = {
+      id, planId: id, fluidId: id, eventId: id, idempotencyKey: id, body: {}, item: {}, task: {}, patientRef: 'PT-1',
+      to: 'accepted', expectedVersion: 1, reason: 'x', outcome: 'appropriate', note: 'n', username: 'u', password: 'p', facilityCode: 'F',
+      code: 'calc.burn-tbsa', version: '1.0.0', minutes: 30,
+    };
     for (const op of Object.keys(OPS) as (keyof typeof OPS)[]) {
-      const sample: Record<string, any> = {
-        'items.create': { idempotencyKey: id, item: {} }, 'tasks.create': { idempotencyKey: id, task: {} },
-        'tasks.transition': { id, to: 'accepted', expectedVersion: 1 }, 'tasks.history': { id },
-        'breakGlass.request': { patientRef: 'PT-1', reason: 'x' }, 'breakGlass.review': { id, outcome: 'appropriate', note: 'n' },
-        'chart.open': { patientRef: 'PT-1' }, 'auth.login': { username: 'u', password: 'p', facilityCode: 'F' },
-      };
-      const parsed = parseInvoke({ op, args: sample[op] ?? {} });
+      const shape = (OPS[op].args as any).shape as Record<string, { safeParse(v: unknown): { success: boolean } }>;
+      // Supply only required keys (a schema that accepts undefined is optional).
+      const args = Object.fromEntries(Object.entries(shape).filter(([, sch]) => !sch.safeParse(undefined).success).map(([k]) => [k, sampleFor[k]]));
+      const parsed = parseInvoke({ op, args });
       expect(parsed, op).not.toBeNull();
-      expect(toHttp(parsed!.op, parsed!.args).path.startsWith('/v1/')).toBe(true);
+      const req = toHttp(parsed!.op, parsed!.args);
+      expect(req.path.startsWith('/v1/'), op).toBe(true);
+      expect(req.path, op).not.toMatch(/undefined|\.\./);
     }
+    expect(Object.keys(OPS).length).toBeGreaterThanOrEqual(52);
+  });
+
+  it('rejects path-injection attempts in new clinical ops', () => {
+    expect(parseInvoke({ op: 'content.approve', args: { code: '../../admin', version: '1.0.0', body: {} } })).toBeNull();
+    expect(parseInvoke({ op: 'codes.void', args: { id, eventId: 'x/../../', body: {} } })).toBeNull();
+    expect(parseInvoke({ op: 'ed.episode', args: { id: `${id}/triage` } })).toBeNull();
+    expect(parseInvoke({ op: 'ed.triage', args: { id, body: { x: 'a'.repeat(70_000) } } })).toBeNull();
   });
 
   it('puts the idempotency key in a header, not the URL', () => {

@@ -2,6 +2,11 @@ import { ITEM_TYPES, TASK_REASON_REQUIRED, TASK_TRANSITIONS, type TaskState } fr
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { errorText, fmtTime, invoke } from './api';
 import type { Me, Ring, Route, Sub } from './App';
+import { EdBoard } from './med1/EdBoard';
+import { CodesHome, ContentRegistry, TraumaReference } from './med1/Reference';
+
+/** Subdivisions with working screens (some delivered ahead of their catalogue phase). */
+const IMPLEMENTED = new Set(['Adm3a', 'Adm3c', 'Adm3d', 'Adm4a', 'Med1a', 'Med1b', 'Med1c', 'Med1d', 'Edu3d']);
 
 const allSubs = (rings: Ring[]) => rings.flatMap(r => r.divisions.flatMap(d => d.subdivisions));
 const newKey = () => crypto.randomUUID();
@@ -14,8 +19,9 @@ function SaveStatus({ s }: { s: SaveState }) {
   return <span className="save save-fail" role="alert">✕ Not saved: {s.msg}</span>;
 }
 
-function phaseLabel(phase: number) {
-  return phase <= 1 ? 'Phase 1 · foundation available' : `Planned · Phase ${phase}`;
+function phaseLabel(phase: number, code?: string) {
+  if (phase <= 1) return 'Phase 1 · foundation available';
+  return code && IMPLEMENTED.has(code) ? `Working (partial) · catalogue Phase ${phase}, delivered early` : `Planned · Phase ${phase}`;
 }
 
 // ---------------- Home / ring ----------------
@@ -81,19 +87,24 @@ export function RingView({ ring, setRoute }: { ring: Ring; setRoute: (r: Route) 
 }
 
 // ---------------- Subdivision ----------------
-export function SubdivisionView({ me, rings, code, refreshMe }: { me: Me; rings: Ring[]; code: string; refreshMe: () => Promise<void> }) {
+export function SubdivisionView({ me, rings, code, refreshMe, setRoute }: { me: Me; rings: Ring[]; code: string; refreshMe: () => Promise<void>; setRoute: (r: Route) => void }) {
   const sub = allSubs(rings).find(s => s.code === code)!;
   const perms = new Set(me.permissions);
   return (
     <section>
       <h1><span className="code">{sub.code}</span> {sub.name}</h1>
-      <p><span className={`badge ${sub.phase <= 1 ? 'badge-ok' : 'badge-muted'}`}>{phaseLabel(sub.phase)}</span></p>
+      <p><span className={`badge ${sub.phase <= 1 || IMPLEMENTED.has(sub.code) ? 'badge-ok' : 'badge-muted'}`}>{phaseLabel(sub.phase, sub.code)}</span></p>
       {code === 'Adm4a' && perms.has('Adm4a:item.read') && <ItemsScreen canCreate={perms.has('Adm4a:item.create')} />}
       {code === 'Adm3d' && perms.has('Adm3d:audit.read') && <AuditScreen />}
       {code === 'Adm3a' && <BreakGlassScreen perms={perms} refreshMe={refreshMe} />}
       {code === 'Med2a' && <ChartLookup refreshMe={refreshMe} />}
       {code === 'Adm3c' && perms.has('Adm3c:outbox.read') && <OutboxScreen />}
-      {sub.phase > 1 && (
+      {code === 'Med1a' && perms.has('Med1a:board.view') && <EdBoard setRoute={setRoute} canRegister={perms.has('Med1a:episode.register')} />}
+      {code === 'Med1b' && perms.has('Med1a:board.view') && <><EdBoard setRoute={setRoute} canRegister={false} filter="trauma" /><TraumaReference /></>}
+      {code === 'Med1c' && perms.has('Med1a:board.view') && <EdBoard setRoute={setRoute} canRegister={false} filter="burn" />}
+      {code === 'Med1d' && <CodesHome setRoute={setRoute} canRun={perms.has('Med1d:code.run')} />}
+      {code === 'Edu3d' && perms.has('Edu3d:content.read') && <ContentRegistry canApprove={perms.has('Edu3d:content.approve')} />}
+      {!IMPLEMENTED.has(sub.code) && sub.phase > 1 && (
         <div className="card notice">
           <strong>Module not yet built.</strong> {sub.code} is scheduled for Phase {sub.phase}. Until then this screen only shows the
           cross-ring task queue routed to {sub.code}, so work requested of this subdivision is still visible and accountable.

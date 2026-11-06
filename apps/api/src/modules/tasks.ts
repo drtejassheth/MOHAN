@@ -139,6 +139,29 @@ async function requireViewTask(ctx: RequestContext, task: any, db: any) {
   }
 }
 
+/**
+ * Create a cross-ring task inside an existing transaction (used by clinical workflows such as MTP
+ * activation or MLC registration). The caller has already authorized the triggering action.
+ */
+export async function insertTask(q: Queryable, ctx: RequestContext, t: {
+  originCode: string; targetCode: string; title: string; priority: 'routine' | 'urgent' | 'emergency';
+  subject?: { type: 'ed_episode' | 'code_session'; id: string };
+}): Promise<{ id: string }> {
+  if (!isSubdivisionCode(t.originCode) || !isSubdivisionCode(t.targetCode)) throw badRequest('Unknown subdivision code');
+  const task = (await q.query<{ id: string }>(
+    `INSERT INTO task (facility_id, origin_code, target_code, title, priority, created_by, correlation_id, subject_type, subject_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+    [ctx.facilityId, t.originCode, t.targetCode, t.title.slice(0, 200), t.priority, ctx.user.id, ctx.correlationId, t.subject?.type ?? null, t.subject?.id ?? null])).rows[0]!;
+  await q.query('INSERT INTO task_transition (task_id, from_state, to_state, actor_id) VALUES ($1, NULL, $2, $3)', [task.id, 'requested', ctx.user.id]);
+  await emit(q, ctx, {
+    type: EVENT_TYPES.TaskCreated, aggregateType: 'task', aggregateId: task.id, aggregateVersion: 1,
+    originCode: t.originCode, targetCode: t.targetCode, payload: { taskId: task.id, priority: t.priority },
+  });
+  await appendAudit(q, auditFromCtx(ctx, { action: 'task.create', outcome: 'success', resourceType: 'task', resourceId: task.id,
+    details: { origin: t.originCode, target: t.targetCode, subject: t.subject?.type ?? null } }));
+  return task;
+}
+
 /** Consumer: turns task events into notifications for the responsible subdivision (minimal content). */
 export const taskNotifier: Consumer = {
   name: 'Adm3c.taskNotifier',

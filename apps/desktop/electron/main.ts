@@ -166,9 +166,27 @@ function runSmokeTest() {
         wc.reload();
         await new Promise<void>(r => wc.once('did-finish-load', () => r()));
         await new Promise(r => setTimeout(r, 1500));
-        await wc.executeJavaScript(`[...document.querySelectorAll('button')].find(b => b.textContent.includes('Administration'))?.click()`);
-        await new Promise(r => setTimeout(r, 300));
-        await wc.executeJavaScript(`[...document.querySelectorAll('.nav-sub')].find(b => b.textContent.startsWith('Adm4a'))?.click()`);
+        // Optional scripted walk-through: MOHAN_SMOKE_STEPS='[{"click":"Medical"},{"wait":500},{"shot":"/path.png"}]'
+        const steps: { click?: string; wait?: number; shot?: string; scroll?: string }[] = process.env.MOHAN_SMOKE_STEPS
+          ? JSON.parse(process.env.MOHAN_SMOKE_STEPS)
+          : [{ click: 'Administration' }, { wait: 300 }, { click: 'Adm4a' }];
+        report.steps = [];
+        for (const s of steps) {
+          if (s.click) {
+            const found = await wc.executeJavaScript(`(() => { const t = ${JSON.stringify(s.click)};
+              const el = [...document.querySelectorAll('button, tr.clickable, [role=tab]')].find(b => b.textContent.trim().startsWith(t)) ||
+                         [...document.querySelectorAll('button, tr.clickable, [role=tab]')].find(b => b.textContent.includes(t));
+              if (el) el.click(); return !!el; })()`);
+            (report.steps as unknown[]).push({ click: s.click, found });
+            await new Promise(r => setTimeout(r, 400));
+          }
+          if (s.scroll) {
+            await wc.executeJavaScript(`[...document.querySelectorAll('h3, h4')].find(h => h.textContent.includes(${JSON.stringify(s.scroll)}))?.scrollIntoView({ block: 'start' })`);
+            await new Promise(r => setTimeout(r, 300));
+          }
+          if (s.wait) await new Promise(r => setTimeout(r, s.wait));
+          if (s.shot) { const img = await wc.capturePage(); (await import('node:fs')).writeFileSync(s.shot, img.toPNG()); }
+        }
       }
       await new Promise(r => setTimeout(r, 1500));
       report.title = await wc.executeJavaScript('document.title');
