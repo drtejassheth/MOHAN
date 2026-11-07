@@ -5,8 +5,9 @@ import raw from '../../../taxonomy/catalog.json' with { type: 'json' };
 
 export type RingCode = 'Med' | 'Mnt' | 'Adm' | 'Edu';
 
-export interface Subdivision { code: string; name: string; phase: number }
-export interface Division { code: string; name: string; subdivisions: Subdivision[] }
+/** name = plain-language display name; formalName = specification title (requirements tracing). */
+export interface Subdivision { code: string; name: string; formalName: string; phase: number }
+export interface Division { code: string; name: string; formalName: string; subdivisions: Subdivision[] }
 export interface Ring { code: RingCode; name: string; divisions: Division[] }
 
 export const RING_CATALOG_VERSION: string = raw.catalogVersion;

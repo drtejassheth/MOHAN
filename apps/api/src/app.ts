@@ -116,7 +116,7 @@ export async function buildApp(deps: Deps, opts: { logger?: boolean } = {}): Pro
       rings: RINGS.map(r => ({
         code: r.code, name: r.name,
         divisions: r.divisions.map(d => ({
-          code: d.code, name: d.name,
+          code: d.code, name: d.name, formalName: d.formalName,
           subdivisions: d.subdivisions.map(s => ({
             ...s,
             canView: ctx.permissions.has(queuePermission(s.code, 'view')) || ctx.permissions.has('Adm3c:task.read_all'),

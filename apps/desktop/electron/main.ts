@@ -167,7 +167,7 @@ function runSmokeTest() {
         await new Promise<void>(r => wc.once('did-finish-load', () => r()));
         await new Promise(r => setTimeout(r, 1500));
         // Optional scripted walk-through: MOHAN_SMOKE_STEPS='[{"click":"Medical"},{"wait":500},{"shot":"/path.png"}]'
-        const steps: { click?: string; wait?: number; shot?: string; scroll?: string }[] = process.env.MOHAN_SMOKE_STEPS
+        const steps: { click?: string; wait?: number; shot?: string; scroll?: string; eval?: string }[] = process.env.MOHAN_SMOKE_STEPS
           ? JSON.parse(process.env.MOHAN_SMOKE_STEPS)
           : [{ click: 'Administration' }, { wait: 300 }, { click: 'Adm4a' }];
         report.steps = [];
@@ -180,6 +180,7 @@ function runSmokeTest() {
             (report.steps as unknown[]).push({ click: s.click, found });
             await new Promise(r => setTimeout(r, 400));
           }
+          if (s.eval) { await wc.executeJavaScript(s.eval); await new Promise(r => setTimeout(r, 600)); }
           if (s.scroll) {
             await wc.executeJavaScript(`[...document.querySelectorAll('h3, h4')].find(h => h.textContent.includes(${JSON.stringify(s.scroll)}))?.scrollIntoView({ block: 'start' })`);
             await new Promise(r => setTimeout(r, 300));

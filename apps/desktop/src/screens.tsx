@@ -4,6 +4,7 @@ import { errorText, fmtTime, invoke } from './api';
 import type { Me, Ring, Route, Sub } from './App';
 import { EdBoard } from './med1/EdBoard';
 import { CodesHome, ContentRegistry, TraumaReference } from './med1/Reference';
+import { ChevronIcon, RingIcon } from './ui/Icons';
 
 /** Subdivisions with working screens (some delivered ahead of their catalogue phase). */
 const IMPLEMENTED = new Set(['Adm3a', 'Adm3c', 'Adm3d', 'Adm4a', 'Med1a', 'Med1b', 'Med1c', 'Med1d', 'Edu3d']);
@@ -25,33 +26,79 @@ function phaseLabel(phase: number, code?: string) {
 }
 
 // ---------------- Home / ring ----------------
+const greeting = () => { const h = Number(new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false })); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
+
+function EdSnapshot({ setRoute }: { setRoute: (r: Route) => void }) {
+  const [rows, setRows] = useState<any[] | null>(null);
+  useEffect(() => {
+    const load = () => invoke('ed.board', {}).then(r => r.ok && setRows(r.data.episodes));
+    void load(); const t = setInterval(load, 20_000); return () => clearInterval(t);
+  }, []);
+  if (!rows) return null;
+  const count = (f: (r: any) => boolean) => rows.filter(f).length;
+  const tiles: [string, number, string, string][] = [
+    ['RED', count(r => r.triageCategory === 'RED'), 'Immediate', 'stat-red'],
+    ['YELLOW', count(r => r.triageCategory === 'YELLOW'), 'Within 30 min', 'stat-yellow'],
+    ['GREEN', count(r => r.triageCategory === 'GREEN'), 'Within 60 min', 'stat-green'],
+    ['Untriaged', count(r => !r.triageCategory), 'Awaiting triage', 'stat-none'],
+    ['Active codes', count(r => !!r.activeCodeId), 'Resuscitation', 'stat-alert'],
+    ['MTP active', count(r => r.mtpActive), 'Blood bank alerted', 'stat-alert'],
+  ];
+  return (
+    <button className="card ed-snapshot" onClick={() => setRoute({ kind: 'sub', code: 'Med1a' })} aria-label="Open the emergency board">
+      <div className="card-head"><h3><span className="live-dot" aria-hidden="true" />Emergency department · live</h3><span className="small muted">{rows.length} in department · open board <ChevronIcon /></span></div>
+      <div className="stat-row">{tiles.map(([label, n, sub, cls]) => (
+        <div key={label} className={`stat ${cls} ${n > 0 ? 'has' : ''}`}><strong>{n}</strong><span>{label}</span><small>{sub}</small></div>
+      ))}</div>
+    </button>
+  );
+}
+
 export function Home({ me, rings, setRoute }: { me: Me; rings: Ring[]; setRoute: (r: Route) => void }) {
   const [notes, setNotes] = useState<any[]>([]);
   useEffect(() => { invoke('notifications.list', {}).then(r => r.ok && setNotes(r.data.notifications)); }, []);
   const mine = allSubs(rings).filter(s => s.canView);
+  const perms = new Set(me.permissions);
   return (
     <section>
-      <h1>Good day, {me.user.displayName}</h1>
+      <div className="hero">
+        <div>
+          <p className="eyebrow">Command centre · {me.facility.code}</p>
+          <h1>{greeting()}, {me.user.displayName.split(' ').slice(0, 2).join(' ')}</h1>
+          <p className="muted">Four process rings · sixteen divisions · one connected hospital network.</p>
+        </div>
+        <div className="hero-stats">
+          <div><strong>{mine.length}</strong><span>queues you can open</span></div>
+          <div><strong>{IMPLEMENTED.size}</strong><span>modules live</span></div>
+          <div><strong>{notes.length}</strong><span>notifications</span></div>
+        </div>
+      </div>
+      {perms.has('Med1a:board.view') && <EdSnapshot setRoute={setRoute} />}
       <div className="ring-grid">
-        {rings.map(r => (
-          <button key={r.code} className={`card ring-card ring-${r.code}`} onClick={() => setRoute({ kind: 'ring', code: r.code })}>
-            <h2><span className="code">{r.code}</span> {r.name}</h2>
-            <ol>{r.divisions.map(d => <li key={d.code}><span className="code">{d.code}</span> {d.name}</li>)}</ol>
-            <p className="muted small">{r.divisions.flatMap(d => d.subdivisions).filter(s => s.canView).length} of 16 queues available to you</p>
-          </button>
-        ))}
+        {rings.map(r => {
+          const subs = r.divisions.flatMap(d => d.subdivisions);
+          const avail = subs.filter(s => s.canView).length;
+          return (
+            <button key={r.code} className={`card ring-card ring-${r.code}`} onClick={() => setRoute({ kind: 'ring', code: r.code })}>
+              <div className="ring-card-head"><span className="ring-chip"><RingIcon code={r.code} /></span><div><h2>{r.name}</h2><span className="nav-code">{r.code} ring</span></div></div>
+              <ol>{r.divisions.map(d => <li key={d.code}><span className="nav-code">{d.code}</span>{d.name}</li>)}</ol>
+              <div className="meter" aria-label={`${avail} of 16 queues available`}><span style={{ width: `${(avail / 16) * 100}%` }} /></div>
+              <p className="muted small">{avail} of 16 queues available to you</p>
+            </button>
+          );
+        })}
       </div>
       <div className="two-col">
         <div className="card">
           <h3>Your work queues</h3>
           {mine.length === 0 ? <p className="muted">No queues assigned to your role.</p> : (
-            <ul className="link-list">{mine.map(s => <li key={s.code}><button className="link" onClick={() => setRoute({ kind: 'sub', code: s.code })}><span className="code">{s.code}</span> {s.name}</button></li>)}</ul>
+            <ul className="link-list queue-list">{mine.map(s => <li key={s.code}><button className="link" onClick={() => setRoute({ kind: 'sub', code: s.code })}><span className="nav-code">{s.code}</span>{s.name}</button></li>)}</ul>
           )}
         </div>
         <div className="card">
           <h3>Recent notifications</h3>
           {notes.length === 0 ? <p className="muted">Nothing outstanding.</p> : (
-            <ul className="link-list">{notes.slice(0, 8).map(n => <li key={n.id}><span className="code">{n.targetCode}</span> {n.title} <span className="muted small">{fmtTime(n.createdAt)}</span></li>)}</ul>
+            <ul className="link-list">{notes.slice(0, 8).map(n => <li key={n.id}><span className="nav-code">{n.targetCode}</span>{n.title} <span className="muted small">{fmtTime(n.createdAt)}</span></li>)}</ul>
           )}
         </div>
       </div>
@@ -61,24 +108,26 @@ export function Home({ me, rings, setRoute }: { me: Me; rings: Ring[]; setRoute:
 
 export function RingView({ ring, setRoute }: { ring: Ring; setRoute: (r: Route) => void }) {
   return (
-    <section>
-      <h1><span className="code">{ring.code}</span> {ring.name} ring</h1>
+    <section className={`ring-${ring.code}`}>
+      <div className="page-head">
+        <span className="ring-chip big-chip"><RingIcon code={ring.code} /></span>
+        <div><p className="eyebrow">{ring.code} ring</p><h1>{ring.name}</h1></div>
+      </div>
       <div className="div-grid">
         {ring.divisions.map(d => (
-          <div key={d.code} className="card">
-            <h2><span className="code">{d.code}</span> {d.name}</h2>
-            <table className="table">
-              <tbody>
-                {d.subdivisions.map(s => (
-                  <tr key={s.code} className="clickable" onClick={() => setRoute({ kind: 'sub', code: s.code })}>
-                    <td className="code">{s.code}</td>
-                    <td>{s.name}</td>
-                    <td><span className={`badge ${s.phase <= 1 ? 'badge-ok' : 'badge-muted'}`}>{s.phase <= 1 ? 'Phase 1' : `Phase ${s.phase}`}</span></td>
-                    <td>{s.canWork ? <span className="badge badge-ok">work</span> : s.canView ? <span className="badge">view</span> : <span className="badge badge-muted">no access</span>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div key={d.code} className="card div-card">
+            <div className="div-card-head"><span className="nav-code">{d.code}</span><div><h2>{d.name}</h2><p className="formal">{d.formalName}</p></div></div>
+            <div className="sub-list">
+              {d.subdivisions.map(s => (
+                <button key={s.code} className="sub-row" onClick={() => setRoute({ kind: 'sub', code: s.code })} title={s.formalName}>
+                  <span className="nav-code">{s.code}</span>
+                  <span className="sub-name">{s.name}</span>
+                  <span className={`badge ${s.phase <= 1 || IMPLEMENTED.has(s.code) ? 'badge-ok' : 'badge-muted'}`}>{s.phase <= 1 || IMPLEMENTED.has(s.code) ? 'Live' : `Phase ${s.phase}`}</span>
+                  <span className={`badge ${s.canWork ? 'badge-ok' : s.canView ? '' : 'badge-muted'}`}>{s.canWork ? 'work' : s.canView ? 'view' : 'no access'}</span>
+                  <ChevronIcon />
+                </button>
+              ))}
+            </div>
           </div>
         ))}
       </div>
@@ -89,11 +138,24 @@ export function RingView({ ring, setRoute }: { ring: Ring; setRoute: (r: Route) 
 // ---------------- Subdivision ----------------
 export function SubdivisionView({ me, rings, code, refreshMe, setRoute }: { me: Me; rings: Ring[]; code: string; refreshMe: () => Promise<void>; setRoute: (r: Route) => void }) {
   const sub = allSubs(rings).find(s => s.code === code)!;
+  const ring = rings.find(r => r.code === code.slice(0, 3))!;
+  const div = ring.divisions.find(d => d.code === code.slice(0, 4))!;
   const perms = new Set(me.permissions);
   return (
-    <section>
-      <h1><span className="code">{sub.code}</span> {sub.name}</h1>
-      <p><span className={`badge ${sub.phase <= 1 || IMPLEMENTED.has(sub.code) ? 'badge-ok' : 'badge-muted'}`}>{phaseLabel(sub.phase, sub.code)}</span></p>
+    <section className={`ring-${ring.code}`}>
+      <nav className="crumbs" aria-label="Breadcrumb">
+        <button className="link" onClick={() => setRoute({ kind: 'ring', code: ring.code })}>{ring.name}</button><ChevronIcon />
+        <span>{div.name}</span>
+      </nav>
+      <div className="page-head">
+        <span className="ring-chip big-chip"><RingIcon code={ring.code} /></span>
+        <div>
+          <p className="eyebrow">{sub.code}</p>
+          <h1>{sub.name}</h1>
+          <p className="formal">{sub.formalName}</p>
+        </div>
+        <span className={`badge status-badge ${sub.phase <= 1 || IMPLEMENTED.has(sub.code) ? 'badge-ok' : 'badge-muted'}`}>{phaseLabel(sub.phase, sub.code)}</span>
+      </div>
       {code === 'Adm4a' && perms.has('Adm4a:item.read') && <ItemsScreen canCreate={perms.has('Adm4a:item.create')} />}
       {code === 'Adm3d' && perms.has('Adm3d:audit.read') && <AuditScreen />}
       {code === 'Adm3a' && <BreakGlassScreen perms={perms} refreshMe={refreshMe} />}

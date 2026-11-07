@@ -16,7 +16,9 @@ export function minutesSince(iso: string | null | undefined, offsetMs = 0) {
 export const fmtDur = (min: number | null) => (min == null ? '—' : min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} m`);
 export const fmtClock = (ms: number) => {
   const s = Math.max(0, Math.floor(ms / 1000));
-  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+  const mm = String(m).padStart(2, '0'), ss = String(sec).padStart(2, '0');
+  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 };
 export const shortTime = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit' }) : '—';

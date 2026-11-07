@@ -38,8 +38,9 @@ export function validate(catalog) {
         if (codes.has(sub.code)) errs.push(`duplicate code ${sub.code}`);
         codes.add(sub.code);
         if (!sub.name?.trim()) errs.push(`${sub.code}: missing name`);
+        if (sub.formalName !== undefined && !String(sub.formalName).trim()) errs.push(`${sub.code}: empty formalName`);
         if (!Number.isInteger(sub.phase) || sub.phase < 0 || sub.phase > 7) errs.push(`${sub.code}: phase must be 0-7`);
-        out.push({ ring: ring.code, division: div.code, subdivision: sub.code, name: sub.name, phase: sub.phase });
+        out.push({ ring: ring.code, division: div.code, subdivision: sub.code, name: sub.formalName ?? sub.name, phase: sub.phase });
       });
     });
   });

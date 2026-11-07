@@ -1,122 +1,526 @@
 {
   "product": "MOHAN — Multi-Operative Hospital Administration Network",
-  "catalogVersion": "0.1.0",
-  "rule": "Exactly 4 rings x 4 divisions x 4 subdivisions (a-d). Codes are stable; display names may be localized.",
+  "catalogVersion": "0.2.0",
+  "rule": "Exactly 4 rings x 4 divisions x 4 subdivisions (a-d). Codes are stable; display names may be localized. \"name\" is the plain-language display name; \"formalName\" is the specification title used for requirements tracing.",
   "rings": [
     {
-      "code": "Med", "name": "Medical",
+      "code": "Med",
+      "name": "Medical",
       "divisions": [
-        { "code": "Med1", "name": "Emergency and acute resuscitation", "subdivisions": [
-          { "code": "Med1a", "name": "Emergency registration, triage, and ED flow", "phase": 3 },
-          { "code": "Med1b", "name": "Trauma assessment and massive transfusion coordination", "phase": 3 },
-          { "code": "Med1c", "name": "Burn assessment, treatment planning, and follow-up", "phase": 3 },
-          { "code": "Med1d", "name": "ACLS, PALS, and PLS code runners", "phase": 3 }
-        ]},
-        { "code": "Med2", "name": "OPD, preventive services, and remote care", "subdivisions": [
-          { "code": "Med2a", "name": "OPD consultation and shared longitudinal clinical workspace", "phase": 2 },
-          { "code": "Med2b", "name": "Occupational health and statutory examinations", "phase": 4 },
-          { "code": "Med2c", "name": "Infection prevention and antimicrobial stewardship", "phase": 4 },
-          { "code": "Med2d", "name": "Telemedicine and remote patient monitoring", "phase": 4 }
-        ]},
-        { "code": "Med3", "name": "IPD, wards, and procedural care", "subdivisions": [
-          { "code": "Med3a", "name": "IPD, bed-based care, nursing, and discharge", "phase": 3 },
-          { "code": "Med3b", "name": "Operation theatre, anesthesia, and PACU", "phase": 3 },
-          { "code": "Med3c", "name": "Labor, delivery, and linked newborn care", "phase": 4 },
-          { "code": "Med3d", "name": "Dialysis, chemotherapy daycare, and rehabilitation", "phase": 4 }
-        ]},
-        { "code": "Med4", "name": "Diagnostics and therapeutic support services", "subdivisions": [
-          { "code": "Med4a", "name": "Laboratory information system", "phase": 4 },
-          { "code": "Med4b", "name": "Radiology, imaging, RIS, and PACS", "phase": 4 },
-          { "code": "Med4c", "name": "Pharmacy, blood bank, and transfusion services", "phase": 4 },
-          { "code": "Med4d", "name": "Clinical nutrition and dietary orders", "phase": 4 }
-        ]}
+        {
+          "code": "Med1",
+          "name": "Emergency & Resuscitation",
+          "formalName": "Emergency and acute resuscitation",
+          "subdivisions": [
+            {
+              "code": "Med1a",
+              "name": "Emergency Triage & Patient Flow",
+              "formalName": "Emergency registration, triage, and ED flow",
+              "phase": 3
+            },
+            {
+              "code": "Med1b",
+              "name": "Trauma & Massive Transfusion",
+              "formalName": "Trauma assessment and massive transfusion coordination",
+              "phase": 3
+            },
+            {
+              "code": "Med1c",
+              "name": "Burns Care",
+              "formalName": "Burn assessment, treatment planning, and follow-up",
+              "phase": 3
+            },
+            {
+              "code": "Med1d",
+              "name": "Cardiac Arrest Code Runner (ACLS / PALS / PLS)",
+              "formalName": "ACLS, PALS, and PLS code runners",
+              "phase": 3
+            }
+          ]
+        },
+        {
+          "code": "Med2",
+          "name": "Outpatients, Prevention & Telecare",
+          "formalName": "OPD, preventive services, and remote care",
+          "subdivisions": [
+            {
+              "code": "Med2a",
+              "name": "OPD Consultation & Patient Chart",
+              "formalName": "OPD consultation and shared longitudinal clinical workspace",
+              "phase": 2
+            },
+            {
+              "code": "Med2b",
+              "name": "Occupational Health",
+              "formalName": "Occupational health and statutory examinations",
+              "phase": 4
+            },
+            {
+              "code": "Med2c",
+              "name": "Infection Control & Antibiotic Stewardship",
+              "formalName": "Infection prevention and antimicrobial stewardship",
+              "phase": 4
+            },
+            {
+              "code": "Med2d",
+              "name": "Telemedicine & Remote Monitoring",
+              "formalName": "Telemedicine and remote patient monitoring",
+              "phase": 4
+            }
+          ]
+        },
+        {
+          "code": "Med3",
+          "name": "Inpatient & Procedural Care",
+          "formalName": "IPD, wards, and procedural care",
+          "subdivisions": [
+            {
+              "code": "Med3a",
+              "name": "Wards, Nursing & Discharge",
+              "formalName": "IPD, bed-based care, nursing, and discharge",
+              "phase": 3
+            },
+            {
+              "code": "Med3b",
+              "name": "Operation Theatre, Anaesthesia & Recovery",
+              "formalName": "Operation theatre, anesthesia, and PACU",
+              "phase": 3
+            },
+            {
+              "code": "Med3c",
+              "name": "Labour, Delivery & Newborn",
+              "formalName": "Labor, delivery, and linked newborn care",
+              "phase": 4
+            },
+            {
+              "code": "Med3d",
+              "name": "Dialysis, Chemotherapy & Rehabilitation",
+              "formalName": "Dialysis, chemotherapy daycare, and rehabilitation",
+              "phase": 4
+            }
+          ]
+        },
+        {
+          "code": "Med4",
+          "name": "Diagnostics & Therapy Support",
+          "formalName": "Diagnostics and therapeutic support services",
+          "subdivisions": [
+            {
+              "code": "Med4a",
+              "name": "Laboratory",
+              "formalName": "Laboratory information system",
+              "phase": 4
+            },
+            {
+              "code": "Med4b",
+              "name": "Radiology & Imaging",
+              "formalName": "Radiology, imaging, RIS, and PACS",
+              "phase": 4
+            },
+            {
+              "code": "Med4c",
+              "name": "Pharmacy & Blood Bank",
+              "formalName": "Pharmacy, blood bank, and transfusion services",
+              "phase": 4
+            },
+            {
+              "code": "Med4d",
+              "name": "Clinical Nutrition",
+              "formalName": "Clinical nutrition and dietary orders",
+              "phase": 4
+            }
+          ]
+        }
       ]
     },
     {
-      "code": "Mnt", "name": "Maintenance",
+      "code": "Mnt",
+      "name": "Maintenance",
       "divisions": [
-        { "code": "Mnt1", "name": "Instrument maintenance and sterile services", "subdivisions": [
-          { "code": "Mnt1a", "name": "Biomedical equipment and instrument asset registry", "phase": 3 },
-          { "code": "Mnt1b", "name": "Preventive maintenance, calibration, repair, and vendor service", "phase": 3 },
-          { "code": "Mnt1c", "name": "CSSD collection, decontamination, and sterilization", "phase": 3 },
-          { "code": "Mnt1d", "name": "CSSD validation, release, issue, traceability, and recall", "phase": 3 }
-        ]},
-        { "code": "Mnt2", "name": "Mechanical engineering and fleet maintenance", "subdivisions": [
-          { "code": "Mnt2a", "name": "Medical gas pipeline systems", "phase": 5 },
-          { "code": "Mnt2b", "name": "HVAC, isolation pressure, water, and mechanical utilities", "phase": 5 },
-          { "code": "Mnt2c", "name": "DG set mechanical operation, fuel, and servicing", "phase": 5 },
-          { "code": "Mnt2d", "name": "Ambulance fleet maintenance and readiness", "phase": 5 }
-        ]},
-        { "code": "Mnt3", "name": "Civil maintenance and environmental operations", "subdivisions": [
-          { "code": "Mnt3a", "name": "Civil works, housekeeping, and bed turnaround", "phase": 2 },
-          { "code": "Mnt3b", "name": "Biomedical waste management", "phase": 5 },
-          { "code": "Mnt3c", "name": "Linen and laundry", "phase": 5 },
-          { "code": "Mnt3d", "name": "Kitchen production and meal logistics", "phase": 5 }
-        ]},
-        { "code": "Mnt4", "name": "Electrical maintenance and power safety", "subdivisions": [
-          { "code": "Mnt4a", "name": "Mains, AMF generator failover, and restoration logs", "phase": 5 },
-          { "code": "Mnt4b", "name": "UPS and battery health", "phase": 5 },
-          { "code": "Mnt4c", "name": "Group 2 medical locations and Line Isolation Monitors", "phase": 5 },
-          { "code": "Mnt4d", "name": "Earthing, thermography, and electrical inspections", "phase": 5 }
-        ]}
+        {
+          "code": "Mnt1",
+          "name": "Medical Equipment & Sterile Services",
+          "formalName": "Instrument maintenance and sterile services",
+          "subdivisions": [
+            {
+              "code": "Mnt1a",
+              "name": "Equipment Register",
+              "formalName": "Biomedical equipment and instrument asset registry",
+              "phase": 3
+            },
+            {
+              "code": "Mnt1b",
+              "name": "Servicing, Calibration & Repairs",
+              "formalName": "Preventive maintenance, calibration, repair, and vendor service",
+              "phase": 3
+            },
+            {
+              "code": "Mnt1c",
+              "name": "Sterilisation Processing (CSSD)",
+              "formalName": "CSSD collection, decontamination, and sterilization",
+              "phase": 3
+            },
+            {
+              "code": "Mnt1d",
+              "name": "Sterile Release, Tracking & Recall",
+              "formalName": "CSSD validation, release, issue, traceability, and recall",
+              "phase": 3
+            }
+          ]
+        },
+        {
+          "code": "Mnt2",
+          "name": "Mechanical & Vehicles",
+          "formalName": "Mechanical engineering and fleet maintenance",
+          "subdivisions": [
+            {
+              "code": "Mnt2a",
+              "name": "Medical Gases",
+              "formalName": "Medical gas pipeline systems",
+              "phase": 5
+            },
+            {
+              "code": "Mnt2b",
+              "name": "Air Handling, Room Pressure & Water",
+              "formalName": "HVAC, isolation pressure, water, and mechanical utilities",
+              "phase": 5
+            },
+            {
+              "code": "Mnt2c",
+              "name": "Generator Running & Fuel",
+              "formalName": "DG set mechanical operation, fuel, and servicing",
+              "phase": 5
+            },
+            {
+              "code": "Mnt2d",
+              "name": "Ambulance Fleet",
+              "formalName": "Ambulance fleet maintenance and readiness",
+              "phase": 5
+            }
+          ]
+        },
+        {
+          "code": "Mnt3",
+          "name": "Buildings & Environmental Services",
+          "formalName": "Civil maintenance and environmental operations",
+          "subdivisions": [
+            {
+              "code": "Mnt3a",
+              "name": "Civil Works, Housekeeping & Bed Turnaround",
+              "formalName": "Civil works, housekeeping, and bed turnaround",
+              "phase": 2
+            },
+            {
+              "code": "Mnt3b",
+              "name": "Biomedical Waste",
+              "formalName": "Biomedical waste management",
+              "phase": 5
+            },
+            {
+              "code": "Mnt3c",
+              "name": "Linen & Laundry",
+              "formalName": "Linen and laundry",
+              "phase": 5
+            },
+            {
+              "code": "Mnt3d",
+              "name": "Kitchen & Meal Delivery",
+              "formalName": "Kitchen production and meal logistics",
+              "phase": 5
+            }
+          ]
+        },
+        {
+          "code": "Mnt4",
+          "name": "Electrical & Power Safety",
+          "formalName": "Electrical maintenance and power safety",
+          "subdivisions": [
+            {
+              "code": "Mnt4a",
+              "name": "Mains Power & Generator Switchover",
+              "formalName": "Mains, AMF generator failover, and restoration logs",
+              "phase": 5
+            },
+            {
+              "code": "Mnt4b",
+              "name": "UPS & Batteries",
+              "formalName": "UPS and battery health",
+              "phase": 5
+            },
+            {
+              "code": "Mnt4c",
+              "name": "Critical-Area Electrical Safety (Isolation Monitors)",
+              "formalName": "Group 2 medical locations and Line Isolation Monitors",
+              "phase": 5
+            },
+            {
+              "code": "Mnt4d",
+              "name": "Earthing & Electrical Inspections",
+              "formalName": "Earthing, thermography, and electrical inspections",
+              "phase": 5
+            }
+          ]
+        }
       ]
     },
     {
-      "code": "Adm", "name": "Administration",
+      "code": "Adm",
+      "name": "Administration",
       "divisions": [
-        { "code": "Adm1", "name": "HR, patient logistics, and governance", "subdivisions": [
-          { "code": "Adm1a", "name": "Front office, patient identity, ADT, transport, and mortuary", "phase": 2 },
-          { "code": "Adm1b", "name": "MRD, medico-legal, statutory reporting, and accreditation governance", "phase": 5 },
-          { "code": "Adm1c", "name": "HR, rostering, credentials, and clinical privileges", "phase": 5 },
-          { "code": "Adm1d", "name": "Staff occupational health, exposure incidents, and safety", "phase": 5 }
-        ]},
-        { "code": "Adm2", "name": "Finance, revenue cycle, and insurance", "subdivisions": [
-          { "code": "Adm2a", "name": "Charge capture, tariffs, packages, and itemized billing", "phase": 2 },
-          { "code": "Adm2b", "name": "Payments, deposits, settlement, refunds, and receivables", "phase": 2 },
-          { "code": "Adm2c", "name": "Insurance, TPAs, pre-authorization, claims, and denials", "phase": 5 },
-          { "code": "Adm2d", "name": "Doctor payouts, cost centers, and accounting integration", "phase": 5 }
-        ]},
-        { "code": "Adm3", "name": "Information systems", "subdivisions": [
-          { "code": "Adm3a", "name": "Identity, access, SSO, MFA, and break-glass access", "phase": 1 },
-          { "code": "Adm3b", "name": "Interoperability, health standards, and integration gateways", "phase": 4 },
-          { "code": "Adm3c", "name": "Infrastructure, recovery, telemetry, IT assets, and helpdesk", "phase": 1 },
-          { "code": "Adm3d", "name": "Cybersecurity, audit, threat detection, and incident response", "phase": 1 }
-        ]},
-        { "code": "Adm4", "name": "Purchase, central stores, and supply chain", "subdivisions": [
-          { "code": "Adm4a", "name": "Item, vendor, manufacturer, and contract masters", "phase": 1 },
-          { "code": "Adm4b", "name": "Requisitions, purchasing, goods receipt, and vendor matching", "phase": 5 },
-          { "code": "Adm4c", "name": "Stock ledger, batch/expiry control, FEFO, and reconciliation", "phase": 2 },
-          { "code": "Adm4d", "name": "Reservation, issue, consumption, returns, and charge linkage", "phase": 2 }
-        ]}
+        {
+          "code": "Adm1",
+          "name": "People, Patient Services & Governance",
+          "formalName": "HR, patient logistics, and governance",
+          "subdivisions": [
+            {
+              "code": "Adm1a",
+              "name": "Registration, Admissions, Transport & Mortuary",
+              "formalName": "Front office, patient identity, ADT, transport, and mortuary",
+              "phase": 2
+            },
+            {
+              "code": "Adm1b",
+              "name": "Medical Records, Medico-Legal & Accreditation",
+              "formalName": "MRD, medico-legal, statutory reporting, and accreditation governance",
+              "phase": 5
+            },
+            {
+              "code": "Adm1c",
+              "name": "Staff Rosters, Credentials & Privileges",
+              "formalName": "HR, rostering, credentials, and clinical privileges",
+              "phase": 5
+            },
+            {
+              "code": "Adm1d",
+              "name": "Staff Health & Workplace Safety",
+              "formalName": "Staff occupational health, exposure incidents, and safety",
+              "phase": 5
+            }
+          ]
+        },
+        {
+          "code": "Adm2",
+          "name": "Finance & Insurance",
+          "formalName": "Finance, revenue cycle, and insurance",
+          "subdivisions": [
+            {
+              "code": "Adm2a",
+              "name": "Charges & Billing",
+              "formalName": "Charge capture, tariffs, packages, and itemized billing",
+              "phase": 2
+            },
+            {
+              "code": "Adm2b",
+              "name": "Payments, Deposits & Refunds",
+              "formalName": "Payments, deposits, settlement, refunds, and receivables",
+              "phase": 2
+            },
+            {
+              "code": "Adm2c",
+              "name": "Insurance & Claims",
+              "formalName": "Insurance, TPAs, pre-authorization, claims, and denials",
+              "phase": 5
+            },
+            {
+              "code": "Adm2d",
+              "name": "Doctor Payouts & Accounts",
+              "formalName": "Doctor payouts, cost centers, and accounting integration",
+              "phase": 5
+            }
+          ]
+        },
+        {
+          "code": "Adm3",
+          "name": "IT & Digital Systems",
+          "formalName": "Information systems",
+          "subdivisions": [
+            {
+              "code": "Adm3a",
+              "name": "Sign-in, Access & Emergency Access",
+              "formalName": "Identity, access, SSO, MFA, and break-glass access",
+              "phase": 1
+            },
+            {
+              "code": "Adm3b",
+              "name": "Integrations & Health Data Exchange",
+              "formalName": "Interoperability, health standards, and integration gateways",
+              "phase": 4
+            },
+            {
+              "code": "Adm3c",
+              "name": "IT Infrastructure, Backup & Helpdesk",
+              "formalName": "Infrastructure, recovery, telemetry, IT assets, and helpdesk",
+              "phase": 1
+            },
+            {
+              "code": "Adm3d",
+              "name": "Cybersecurity & Audit Trail",
+              "formalName": "Cybersecurity, audit, threat detection, and incident response",
+              "phase": 1
+            }
+          ]
+        },
+        {
+          "code": "Adm4",
+          "name": "Purchasing & Stores",
+          "formalName": "Purchase, central stores, and supply chain",
+          "subdivisions": [
+            {
+              "code": "Adm4a",
+              "name": "Item, Vendor & Contract Lists",
+              "formalName": "Item, vendor, manufacturer, and contract masters",
+              "phase": 1
+            },
+            {
+              "code": "Adm4b",
+              "name": "Purchasing & Goods Receipt",
+              "formalName": "Requisitions, purchasing, goods receipt, and vendor matching",
+              "phase": 5
+            },
+            {
+              "code": "Adm4c",
+              "name": "Stock, Batches & Expiry",
+              "formalName": "Stock ledger, batch/expiry control, FEFO, and reconciliation",
+              "phase": 2
+            },
+            {
+              "code": "Adm4d",
+              "name": "Stock Issue, Use & Charging",
+              "formalName": "Reservation, issue, consumption, returns, and charge linkage",
+              "phase": 2
+            }
+          ]
+        }
       ]
     },
     {
-      "code": "Edu", "name": "Education",
+      "code": "Edu",
+      "name": "Education",
       "divisions": [
-        { "code": "Edu1", "name": "Training, CME, competency, and academic development", "subdivisions": [
-          { "code": "Edu1a", "name": "CME and mandatory staff training programs", "phase": 6 },
-          { "code": "Edu1b", "name": "Competency assessment, certification, and renewal", "phase": 6 },
-          { "code": "Edu1c", "name": "Residency rotations, supervision, and procedure logbooks", "phase": 6 },
-          { "code": "Edu1d", "name": "M&M conferences, grand rounds, and academic case libraries", "phase": 6 }
-        ]},
-        { "code": "Edu2", "name": "Clinical simulation and drills", "subdivisions": [
-          { "code": "Edu2a", "name": "Simulation scenarios and reusable clinical workflows", "phase": 6 },
-          { "code": "Edu2b", "name": "Simulation data isolation and production safeguards", "phase": 6 },
-          { "code": "Edu2c", "name": "Instructor controls and drill execution", "phase": 6 },
-          { "code": "Edu2d", "name": "Performance assessment, feedback, and debriefing", "phase": 6 }
-        ]},
-        { "code": "Edu3", "name": "Research, controlled data, and reference knowledge", "subdivisions": [
-          { "code": "Edu3a", "name": "Study registry, ethics approval, and authorized purpose", "phase": 6 },
-          { "code": "Edu3b", "name": "Controlled research datasets and de-identification", "phase": 6 },
-          { "code": "Edu3c", "name": "Research provenance, audit, disclosure, and operational safeguards", "phase": 6 },
-          { "code": "Edu3d", "name": "SOP and protocol micro-library", "phase": 3 }
-        ]},
-        { "code": "Edu4", "name": "Patient and caregiver literacy", "subdivisions": [
-          { "code": "Edu4a", "name": "Approved patient education content", "phase": 2 },
-          { "code": "Edu4b", "name": "Personalized assignment, language, and accessibility", "phase": 2 },
-          { "code": "Edu4c", "name": "Print and secure digital delivery", "phase": 6 },
-          { "code": "Edu4d", "name": "Acknowledgment, teach-back, follow-up, and privacy", "phase": 6 }
-        ]}
+        {
+          "code": "Edu1",
+          "name": "Training & Competency",
+          "formalName": "Training, CME, competency, and academic development",
+          "subdivisions": [
+            {
+              "code": "Edu1a",
+              "name": "CME & Mandatory Training",
+              "formalName": "CME and mandatory staff training programs",
+              "phase": 6
+            },
+            {
+              "code": "Edu1b",
+              "name": "Competency Checks & Certification",
+              "formalName": "Competency assessment, certification, and renewal",
+              "phase": 6
+            },
+            {
+              "code": "Edu1c",
+              "name": "Residency Rotations & Logbooks",
+              "formalName": "Residency rotations, supervision, and procedure logbooks",
+              "phase": 6
+            },
+            {
+              "code": "Edu1d",
+              "name": "Case Conferences & Teaching Library",
+              "formalName": "M&M conferences, grand rounds, and academic case libraries",
+              "phase": 6
+            }
+          ]
+        },
+        {
+          "code": "Edu2",
+          "name": "Simulation & Drills",
+          "formalName": "Clinical simulation and drills",
+          "subdivisions": [
+            {
+              "code": "Edu2a",
+              "name": "Simulation Scenarios",
+              "formalName": "Simulation scenarios and reusable clinical workflows",
+              "phase": 6
+            },
+            {
+              "code": "Edu2b",
+              "name": "Simulation Safeguards",
+              "formalName": "Simulation data isolation and production safeguards",
+              "phase": 6
+            },
+            {
+              "code": "Edu2c",
+              "name": "Instructor & Drill Control",
+              "formalName": "Instructor controls and drill execution",
+              "phase": 6
+            },
+            {
+              "code": "Edu2d",
+              "name": "Performance Review & Debriefing",
+              "formalName": "Performance assessment, feedback, and debriefing",
+              "phase": 6
+            }
+          ]
+        },
+        {
+          "code": "Edu3",
+          "name": "Research & Clinical Protocols",
+          "formalName": "Research, controlled data, and reference knowledge",
+          "subdivisions": [
+            {
+              "code": "Edu3a",
+              "name": "Study Registry & Ethics Approval",
+              "formalName": "Study registry, ethics approval, and authorized purpose",
+              "phase": 6
+            },
+            {
+              "code": "Edu3b",
+              "name": "Research Datasets & De-identification",
+              "formalName": "Controlled research datasets and de-identification",
+              "phase": 6
+            },
+            {
+              "code": "Edu3c",
+              "name": "Research Oversight & Audit",
+              "formalName": "Research provenance, audit, disclosure, and operational safeguards",
+              "phase": 6
+            },
+            {
+              "code": "Edu3d",
+              "name": "SOP & Protocol Library",
+              "formalName": "SOP and protocol micro-library",
+              "phase": 3
+            }
+          ]
+        },
+        {
+          "code": "Edu4",
+          "name": "Patient & Family Education",
+          "formalName": "Patient and caregiver literacy",
+          "subdivisions": [
+            {
+              "code": "Edu4a",
+              "name": "Patient Education Materials",
+              "formalName": "Approved patient education content",
+              "phase": 2
+            },
+            {
+              "code": "Edu4b",
+              "name": "Personalised Assignment & Language",
+              "formalName": "Personalized assignment, language, and accessibility",
+              "phase": 2
+            },
+            {
+              "code": "Edu4c",
+              "name": "Print & Digital Delivery",
+              "formalName": "Print and secure digital delivery",
+              "phase": 6
+            },
+            {
+              "code": "Edu4d",
+              "name": "Understanding Check & Follow-up",
+              "formalName": "Acknowledgment, teach-back, follow-up, and privacy",
+              "phase": 6
+            }
+          ]
+        }
       ]
     }
   ]
