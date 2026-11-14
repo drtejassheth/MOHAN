@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = ["crates/mohan-core", "crates/mohan-api", "crates/mohan-desktop"]
+
+[workspace.package]
+version = "0.3.0"
+edition = "2024"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+uuid = { version = "1", features = ["v4", "serde"] }
+chrono = { version = "0.4", default-features = false, features = ["std", "clock", "serde"] }
+regex = "1"
+tokio = { version = "1", features = ["full"] }
+mohan-core = { path = "crates/mohan-core" }
+
+[profile.dev.package."*"]
+opt-level = 2

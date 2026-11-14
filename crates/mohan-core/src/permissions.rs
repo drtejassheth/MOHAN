@@ -1,0 +1,65 @@
+//! Permission codes are prefixed with their owning ring subdivision.
+//! The server is the only enforcement point; the client uses this list for display only.
+
+pub const PERMISSIONS: &[(&str, &str)] = &[
+    // Adm3a — identity & access
+    ("Adm3a:breakglass.request", "Request time-limited emergency clinical access"),
+    ("Adm3a:breakglass.review", "Review break-glass events after the fact"),
+    // Adm3c — platform tasks, health
+    ("Adm3c:task.create", "Create cross-ring tasks"),
+    ("Adm3c:task.read_all", "Read tasks for every subdivision"),
+    ("Adm3c:outbox.read", "View integration/outbox queue status"),
+    // Adm3d — audit
+    ("Adm3d:audit.read", "Read the audit log"),
+    // Adm4a — item & vendor masters
+    ("Adm4a:item.read", "Read item master"),
+    ("Adm4a:item.create", "Create item master records"),
+    // Med2a — clinical chart (Phase 2 placeholder; used to exercise break-glass policy)
+    ("Med2a:chart.read", "Read clinical chart of assigned patients"),
+    // Med1a — ED registration, triage, flow
+    ("Med1a:board.view", "View the ED board and ED episodes"),
+    ("Med1a:episode.register", "Register ED arrivals (incl. unknown patients)"),
+    ("Med1a:triage.record", "Record triage assessments"),
+    ("Med1a:episode.update", "Move ED patients between areas/status, assign doctor, record checklists"),
+    ("Med1a:disposition.record", "Record ED disposition"),
+    // Med1b — trauma
+    ("Med1b:trauma.record", "Record trauma assessments"),
+    ("Med1b:mtp.activate", "Activate / deactivate the massive transfusion protocol"),
+    // Med1c — burns
+    ("Med1c:burn.assess", "Record burn assessments and fluid estimates"),
+    ("Med1c:fluid.authorize", "Authorize a burn fluid plan as an order"),
+    ("Med1c:fluid.record", "Record fluid administration"),
+    // Med1d — code runner
+    ("Med1d:code.run", "Start and document resuscitation (code) events"),
+    // Edu3d — clinical content governance
+    ("Edu3d:content.read", "Read the clinical protocol registry"),
+    ("Edu3d:content.approve", "Approve or retire clinical protocol versions"),
+];
+
+/// Permissions a break-glass grant may temporarily confer (clinical read only).
+pub const BREAK_GLASS_ELIGIBLE: &[&str] = &["Med2a:chart.read"];
+
+/// Queue permissions are derived per subdivision: `<code>:queue.view` and `<code>:queue.work`.
+/// They are stored as ordinary permission rows so roles can be granted queue access per subdivision.
+pub fn queue_permission(subdivision_code: &str, kind: QueueAccess) -> String {
+    format!("{subdivision_code}:queue.{}", kind.as_str())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueueAccess {
+    View,
+    Work,
+}
+
+impl QueueAccess {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            QueueAccess::View => "view",
+            QueueAccess::Work => "work",
+        }
+    }
+}
+
+pub fn is_known_permission(code: &str) -> bool {
+    PERMISSIONS.iter().any(|(c, _)| *c == code)
+}

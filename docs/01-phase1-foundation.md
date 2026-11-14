@@ -1,5 +1,7 @@
 # MOHAN — Phase 1 Foundation Report
 
+> **Note (2026-11-14):** MOHAN has since been rewritten in Rust; this report records the TypeScript implementation as verified at the time. See [03-rust-rewrite.md](03-rust-rewrite.md) for the current stack and verification.
+
 Date: 2026-11-05 · Scope: spec §16 Phase 1 (Foundation) · Subdivisions: Adm3a, Adm3c, Adm3d, Adm4a
 
 ## 1. Delivered behaviour

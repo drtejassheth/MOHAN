@@ -1,0 +1,65 @@
+//! Scripted walk-through for verification (development only). Enabled when MOHAN_SMOKE_DIR is set:
+//! signs in as MOHAN_SMOKE_USER, runs MOHAN_SMOKE_STEPS and saves each requested page snapshot
+//! (`{"snap":"name"}` → <dir>/name.html, a self-contained copy of the rendered page), then exits.
+//! Steps: {"click":"text"} {"wait":ms} {"theme":"light"} {"eval":"js"} {"snap":"name"}.
+use crate::api;
+use crate::app::{Ctx, refresh_me};
+use dioxus::prelude::*;
+use serde_json::Value;
+
+pub fn enabled() -> bool {
+    std::env::var("MOHAN_SMOKE_DIR").is_ok()
+}
+
+pub async fn run(ctx: Ctx) {
+    let dir = std::path::PathBuf::from(std::env::var("MOHAN_SMOKE_DIR").unwrap_or_default());
+    let _ = std::fs::create_dir_all(&dir);
+    let mut report = vec![];
+    tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+    if let (Ok(u), Ok(p)) = (std::env::var("MOHAN_SMOKE_USER"), std::env::var("MOHAN_SMOKE_PASSWORD")) {
+        let fac = std::env::var("MOHAN_SMOKE_FACILITY").unwrap_or_else(|_| "FAC-01".into());
+        match api::login(&u, &p, &fac).await {
+            Ok(_) => {
+                refresh_me(ctx).await;
+                report.push("login ok".to_string());
+            }
+            Err(e) => report.push(format!("login failed: {e}")),
+        }
+    }
+    tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+    let steps: Vec<Value> = std::env::var("MOHAN_SMOKE_STEPS").ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+    for s in steps {
+        if let Some(t) = s["click"].as_str() {
+            let js = format!(
+                r#"const t = {t}; const els = [...document.querySelectorAll('button, tr.clickable, [role=tab], summary')];
+                   const el = els.find(b => b.textContent.trim().startsWith(t)) || els.find(b => b.textContent.includes(t));
+                   if (el) el.click(); return !!el;"#,
+                t = serde_json::to_string(t).unwrap()
+            );
+            let found: bool = document::eval(&js).join().await.unwrap_or(false);
+            report.push(format!("click {t}: {found}"));
+            tokio::time::sleep(std::time::Duration::from_millis(700)).await;
+        }
+        if let Some(t) = s["theme"].as_str() {
+            let mut th = ctx.theme;
+            th.set(t.to_string());
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        }
+        if let Some(js) = s["eval"].as_str() {
+            let _ = document::eval(js).join::<Value>().await;
+            tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        }
+        if let Some(ms) = s["wait"].as_u64() {
+            tokio::time::sleep(std::time::Duration::from_millis(ms)).await;
+        }
+        if let Some(name) = s["snap"].as_str() {
+            let html: String = document::eval(r#"return '<!doctype html><meta charset="utf-8">' + document.documentElement.outerHTML;"#).join().await.unwrap_or_default();
+            let _ = std::fs::write(dir.join(format!("{name}.html")), html);
+            report.push(format!("snap {name}"));
+        }
+    }
+    let text: String = document::eval("return document.body.innerText.slice(0, 600);").join().await.unwrap_or_default();
+    report.push(format!("text: {text}"));
+    let _ = std::fs::write(dir.join("report.txt"), report.join("\n"));
+    std::process::exit(0);
+}

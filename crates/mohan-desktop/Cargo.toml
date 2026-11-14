@@ -1,0 +1,21 @@
+[package]
+name = "mohan-desktop"
+description = "MOHAN desktop client (Rust + Dioxus). Talks to the MOHAN API over HTTP; never touches the database."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mohan-desktop"
+path = "src/main.rs"
+
+[dependencies]
+mohan-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+tokio.workspace = true
+dioxus = { version = "0.7", features = ["desktop"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }

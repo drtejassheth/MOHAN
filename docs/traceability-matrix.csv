@@ -1,8 +1,8 @@
 req_id,ring,division,subdivision,title,phase,owner,dependencies,status,acceptance_evidence
-REQ-Med1a-001,Med,Med1,Med1a,"Emergency registration, triage, and ED flow",3,TBD,Adm1a;Adm3c;Edu3d,partial,med1.test.ts registration/triage/flow; Electron walk-through (docs/02-med1-emergency.md)
-REQ-Med1b-001,Med,Med1,Med1b,"Trauma assessment and massive transfusion coordination",3,TBD,Med1a;Med4c;Edu3d,partial,med1.test.ts trauma/MTP; clinical.test.ts GCS/shock (docs/02-med1-emergency.md)
-REQ-Med1c-001,Med,Med1,Med1c,"Burn assessment, treatment planning, and follow-up",3,TBD,Med1a;Edu3d,partial,med1.test.ts burns; clinical.test.ts TBSA/fluids/sepsis (docs/02-med1-emergency.md)
-REQ-Med1d-001,Med,Med1,Med1d,"ACLS, PALS, and PLS code runners",3,TBD,Med1a;Edu2d;Edu3d,partial,med1.test.ts code runner; clinical.test.ts ACLS prompts (docs/02-med1-emergency.md)
+REQ-Med1a-001,Med,Med1,Med1a,"Emergency registration, triage, and ED flow",3,TBD,Adm1a;Adm3c;Edu3d,partial,tests/med1.rs registration/triage/flow; desktop walk-through (docs/02-med1-emergency.md)
+REQ-Med1b-001,Med,Med1,Med1b,"Trauma assessment and massive transfusion coordination",3,TBD,Med1a;Med4c;Edu3d,partial,tests/med1.rs trauma/MTP; tests/clinical.rs GCS/shock (docs/02-med1-emergency.md)
+REQ-Med1c-001,Med,Med1,Med1c,"Burn assessment, treatment planning, and follow-up",3,TBD,Med1a;Edu3d,partial,tests/med1.rs burns; tests/clinical.rs TBSA/fluids/sepsis (docs/02-med1-emergency.md)
+REQ-Med1d-001,Med,Med1,Med1d,"ACLS, PALS, and PLS code runners",3,TBD,Med1a;Edu2d;Edu3d,partial,tests/med1.rs code runner; tests/clinical.rs ACLS prompts (docs/02-med1-emergency.md)
 REQ-Med2a-001,Med,Med2,Med2a,"OPD consultation and shared longitudinal clinical workspace",2,TBD,,planned,
 REQ-Med2b-001,Med,Med2,Med2b,"Occupational health and statutory examinations",4,TBD,,planned,
 REQ-Med2c-001,Med,Med2,Med2c,"Infection prevention and antimicrobial stewardship",4,TBD,,planned,
@@ -58,7 +58,7 @@ REQ-Edu2d-001,Edu,Edu2,Edu2d,"Performance assessment, feedback, and debriefing",
 REQ-Edu3a-001,Edu,Edu3,Edu3a,"Study registry, ethics approval, and authorized purpose",6,TBD,,planned,
 REQ-Edu3b-001,Edu,Edu3,Edu3b,"Controlled research datasets and de-identification",6,TBD,,planned,
 REQ-Edu3c-001,Edu,Edu3,Edu3c,"Research provenance, audit, disclosure, and operational safeguards",6,TBD,,planned,
-REQ-Edu3d-001,Edu,Edu3,Edu3d,"SOP and protocol micro-library",3,TBD,Adm3a,partial,med1.test.ts approval/conflict; registry test (docs/02-med1-emergency.md)
+REQ-Edu3d-001,Edu,Edu3,Edu3d,"SOP and protocol micro-library",3,TBD,Adm3a,partial,tests/med1.rs approval/conflict; registry test (docs/02-med1-emergency.md)
 REQ-Edu4a-001,Edu,Edu4,Edu4a,"Approved patient education content",2,TBD,,planned,
 REQ-Edu4b-001,Edu,Edu4,Edu4b,"Personalized assignment, language, and accessibility",2,TBD,,planned,
 REQ-Edu4c-001,Edu,Edu4,Edu4c,"Print and secure digital delivery",6,TBD,,planned,

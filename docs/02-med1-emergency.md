@@ -1,5 +1,7 @@
 # MOHAN — Medical ring Med1 (Emergency, Trauma, Burns, ACLS) — Increment report
 
+> **Note (2026-11-14):** MOHAN has since been rewritten in Rust; file names and test counts below refer to the TypeScript implementation. See [03-rust-rewrite.md](03-rust-rewrite.md).
+
 Date: 2026-11-06 · Subdivisions: **Med1a, Med1b, Med1c, Med1d, Edu3d** (catalogue Phase 3, delivered early at the hospital's request) plus minimal **Adm1a** patient identity.
 
 > Development build, synthetic data. Clinical rules are encoded from the supplied guidelines but **every protocol starts as `in_review`**. Nothing here is clinically validated. A clinical-governance approver must review each protocol in the Edu3d registry before clinical use.

@@ -1,0 +1,240 @@
+//! HTTP surface: middleware (correlation id, no-store, authentication) and route table.
+use crate::db::Db;
+use crate::error::{ApiError, ApiResult, CORRELATION_ID};
+use crate::modules;
+use crate::p;
+use crate::platform::auth::{IDENTITY_PROVIDER, LoginInput, login, logout, resolve_session};
+use crate::platform::authz::{require_permission, res};
+use crate::platform::context::Ctx;
+use crate::platform::outbox::outbox_status;
+use axum::body::Bytes;
+use axum::extract::{FromRequest, Request, State};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::{get, post};
+use axum::{Extension, Json, Router};
+use mohan_core::schemas::{LoginRequest, Validate};
+use mohan_core::{PERMISSIONS, QueueAccess, queue_permission, ring_catalog_version, rings};
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use std::sync::Arc;
+use std::time::Instant;
+
+#[derive(Clone)]
+pub struct AppState {
+    pub db: Db,
+}
+
+pub type St = State<AppState>;
+pub type Cx = Extension<Arc<Ctx>>;
+
+const PUBLIC_ROUTES: &[&str] = &["/v1/health", "/v1/auth/login", "/v1/auth/facilities"];
+const BODY_LIMIT: usize = 1_048_576;
+
+/// JSON body extractor that reports problems in the MOHAN error format. An empty body reads as `{}`.
+pub struct Body_<T>(pub T);
+
+impl<T: DeserializeOwned, S: Send + Sync> FromRequest<S> for Body_<T> {
+    type Rejection = ApiError;
+    async fn from_request(req: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let bytes = Bytes::from_request(req, state).await.map_err(|e| ApiError::bad_request(format!("Unreadable body: {e}")))?;
+        let slice: &[u8] = if bytes.iter().all(|b| b.is_ascii_whitespace()) { b"{}" } else { &bytes };
+        serde_json::from_slice(slice).map(Body_).map_err(|e| ApiError::bad_request(format!("Invalid request body: {e}")))
+    }
+}
+
+/// Unwrap a deferred body extraction (so permission checks can run first), labelling failures.
+pub fn take<T>(r: Result<Body_<T>, ApiError>, headline: &str) -> ApiResult<T> {
+    r.map(|Body_(b)| b).map_err(|e| ApiError::bad_request(headline).with(json!([{ "message": e.message }])))
+}
+
+/// Parse + validate in one step.
+pub fn valid<T: Validate>(mut v: T) -> ApiResult<T> {
+    v.validate()?;
+    Ok(v)
+}
+
+pub fn created(v: impl serde::Serialize) -> Response {
+    (StatusCode::CREATED, Json(serde_json::to_value(v).unwrap_or(Value::Null))).into_response()
+}
+
+pub fn ok(v: impl serde::Serialize) -> Response {
+    Json(serde_json::to_value(v).unwrap_or(Value::Null)).into_response()
+}
+
+pub fn with_replay(status: u16, body: Value, replayed: bool) -> Response {
+    let mut r = (StatusCode::from_u16(status).unwrap_or(StatusCode::OK), Json(body)).into_response();
+    r.headers_mut().insert("idempotent-replayed", HeaderValue::from_static(if replayed { "true" } else { "false" }));
+    r
+}
+
+fn valid_correlation(s: &str) -> bool {
+    (8..=64).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
+async fn context_mw(State(st): State<AppState>, mut req: Request, next: Next) -> Response {
+    let corr = req
+        .headers()
+        .get("x-correlation-id")
+        .and_then(|v| v.to_str().ok())
+        .filter(|s| valid_correlation(s))
+        .map(String::from)
+        .unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+    let path = req.uri().path().to_string();
+    let path_log = path.clone();
+    let started = Instant::now();
+    let method = req.method().clone();
+    let c2 = corr.clone();
+    let mut resp = CORRELATION_ID
+        .scope(corr.clone(), async move {
+            if !PUBLIC_ROUTES.contains(&path.as_str()) {
+                let token = req
+                    .headers()
+                    .get("authorization")
+                    .and_then(|v| v.to_str().ok())
+                    .and_then(|v| v.strip_prefix("Bearer "))
+                    .map(String::from);
+                match resolve_session(&st.db, token.as_deref(), &c2).await {
+                    Ok(ctx) => {
+                        req.extensions_mut().insert(Arc::new(ctx));
+                    }
+                    Err(e) => return e.into_response(),
+                }
+            }
+            if req.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) > BODY_LIMIT {
+                return ApiError::new(413, "payload_too_large", "Request body too large").into_response();
+            }
+            next.run(req).await
+        })
+        .await;
+    let h = resp.headers_mut();
+    if let Ok(v) = HeaderValue::from_str(&corr) {
+        h.insert("x-correlation-id", v);
+    }
+    h.insert("cache-control", HeaderValue::from_static("no-store"));
+    // Never log bodies or auth headers (may contain PHI or credentials).
+    tracing::info!(target: "mohan_api::http", "{} {} {} {}ms corr={}", method, path_log, resp.status().as_u16(), started.elapsed().as_millis(), corr);
+    resp
+}
+
+pub fn build_app(db: Db) -> Router {
+    let st = AppState { db };
+    let api = Router::new()
+        .route("/v1/health", get(health))
+        .route("/v1/auth/facilities", get(facilities))
+        .route("/v1/auth/login", post(login_route))
+        .route("/v1/auth/logout", post(logout_route))
+        .route("/v1/me", get(me))
+        .route("/v1/catalog", get(catalog))
+        .route("/v1/permissions", get(permissions))
+        .route("/v1/outbox", get(outbox))
+        .merge(modules::items::routes())
+        .merge(modules::tasks::routes())
+        .merge(modules::security::routes())
+        .merge(modules::ed::routes())
+        .merge(modules::burns::routes())
+        .merge(modules::codes::routes())
+        .merge(modules::content::routes())
+        .fallback(|| async { ApiError::not_found("Route") });
+    api.layer(middleware::from_fn_with_state(st.clone(), context_mw))
+        .layer(axum::extract::DefaultBodyLimit::max(BODY_LIMIT))
+        .with_state(st)
+}
+
+// ---- Public ----
+async fn health(State(st): St) -> Response {
+    let started = Instant::now();
+    let (db_ok, outbox) = match outbox_status(&st.db).await {
+        Ok(o) => (true, json!(o)),
+        Err(_) => (false, json!({ "pending": 0, "retrying": 0, "deadLettered": 0, "oldestPendingSeconds": 0 })),
+    };
+    let status = if !db_ok {
+        "down"
+    } else if outbox["deadLettered"].as_i64().unwrap_or(0) > 0 {
+        "degraded"
+    } else {
+        "ok"
+    };
+    ok(json!({
+        "status": status,
+        "database": { "ok": db_ok, "kind": st.db.kind, "latencyMs": started.elapsed().as_millis() as u64 },
+        "outbox": outbox,
+        "catalogVersion": ring_catalog_version(),
+        "serverTime": crate::platform::audit::iso_ms(chrono::Utc::now()),
+    }))
+}
+
+async fn facilities(State(st): St) -> ApiResult<Response> {
+    let rows = st.db.rows("SELECT code, name FROM facility ORDER BY code", &[]).await?;
+    Ok(ok(json!({ "facilities": rows, "identityProvider": IDENTITY_PROVIDER })))
+}
+
+async fn login_route(State(st): St, headers: HeaderMap, Body_(body): Body_<LoginRequest>) -> ApiResult<Response> {
+    let b = valid(body).map_err(|e| ApiError::bad_request("Invalid login request").with(e.details.unwrap_or(Value::Null)))?;
+    let client = headers.get("x-mohan-client").and_then(|v| v.to_str().ok()).map(|s| s.chars().take(64).collect());
+    let corr = CORRELATION_ID.try_with(|c| c.clone()).unwrap_or_default();
+    let r = login(&st.db, &LoginInput { username: b.username, password: b.password, facility_code: b.facility_code, client }, &corr).await?;
+    Ok(created(r))
+}
+
+// ---- Authenticated ----
+async fn logout_route(State(st): St, Extension(ctx): Cx) -> ApiResult<Response> {
+    logout(&st.db, &ctx).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
+}
+
+async fn me(Extension(ctx): Cx) -> Response {
+    let mut perms: Vec<&String> = ctx.permissions.iter().collect();
+    perms.sort();
+    ok(json!({
+        "user": ctx.user,
+        "facility": { "id": ctx.facility_id, "code": ctx.facility_code },
+        "roles": ctx.roles,
+        "permissions": perms,
+        "breakGlass": ctx.break_glass,
+        "identityProvider": IDENTITY_PROVIDER,
+    }))
+}
+
+/// Full 4x4x4 taxonomy, never renumbered; each subdivision says whether this user can open its queue.
+async fn catalog(Extension(ctx): Cx) -> Response {
+    let read_all = ctx.has("Adm3c:task.read_all");
+    let rings: Vec<Value> = rings()
+        .iter()
+        .map(|r| {
+            json!({
+                "code": r.code, "name": r.name,
+                "divisions": r.divisions.iter().map(|d| json!({
+                    "code": d.code, "name": d.name, "formalName": d.formal_name,
+                    "subdivisions": d.subdivisions.iter().map(|s| json!({
+                        "code": s.code, "name": s.name, "formalName": s.formal_name, "phase": s.phase,
+                        "canView": ctx.has(&queue_permission(&s.code, QueueAccess::View)) || read_all,
+                        "canWork": ctx.has(&queue_permission(&s.code, QueueAccess::Work)),
+                    })).collect::<Vec<_>>(),
+                })).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    ok(json!({ "version": ring_catalog_version(), "rings": rings }))
+}
+
+async fn permissions() -> Response {
+    let m: serde_json::Map<String, Value> = PERMISSIONS.iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+    ok(json!({ "permissions": m }))
+}
+
+async fn outbox(State(st): St, Extension(ctx): Cx) -> ApiResult<Response> {
+    require_permission(&st.db, &ctx, "Adm3c:outbox.read", res("outbox")).await?;
+    let rows = st
+        .db
+        .rows(
+            r#"SELECT event_id AS "eventId", type, origin_code AS "originCode", target_code AS "targetCode", recorded_at AS "recordedAt",
+                      published_at AS "publishedAt", attempts, last_error AS "lastError", dead_lettered_at AS "deadLetteredAt"
+                 FROM outbox_event WHERE facility_id = $1 ORDER BY seq DESC LIMIT 100"#,
+            &p![&ctx.facility_id],
+        )
+        .await?;
+    Ok(ok(json!({ "status": outbox_status(&st.db).await?, "events": rows })))
+}
+

@@ -1,0 +1,46 @@
+//! Forward-only migrations. Each file runs once inside a transaction; its checksum is recorded so an
+//! edited, already-applied migration is detected instead of silently diverging.
+use crate::crypto::sha256;
+use crate::db::{Db, RowExt};
+use crate::p;
+use std::collections::HashMap;
+
+pub const MIGRATIONS: &[(&str, &str)] = &[
+    ("001_platform.sql", include_str!("../migrations/001_platform.sql")),
+    ("002_adm4a_item_master.sql", include_str!("../migrations/002_adm4a_item_master.sql")),
+    ("003_med1_emergency.sql", include_str!("../migrations/003_med1_emergency.sql")),
+];
+
+pub async fn migrate(db: &Db, log: impl Fn(&str)) -> Result<Vec<String>, String> {
+    db.batch(
+        "CREATE TABLE IF NOT EXISTS schema_migration (
+           name text PRIMARY KEY, checksum text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())",
+    )
+    .await
+    .map_err(|e| e.message)?;
+    let applied: HashMap<String, String> = db
+        .rows("SELECT name, checksum FROM schema_migration", &[])
+        .await
+        .map_err(|e| e.message)?
+        .into_iter()
+        .map(|r| (r.s("name"), r.s("checksum")))
+        .collect();
+    let mut ran = vec![];
+    for (name, sql) in MIGRATIONS {
+        let sum = sha256(sql);
+        if let Some(prev) = applied.get(*name) {
+            if *prev != sum {
+                return Err(format!("Migration {name} was modified after being applied (checksum mismatch)"));
+            }
+            continue;
+        }
+        let mut c = db.conn().await.map_err(|e| e.message)?;
+        let q = c.begin().await.map_err(|e| e.message)?;
+        q.batch(sql).await.map_err(|e| format!("Migration {name} failed: {}", e.message))?;
+        q.exec("INSERT INTO schema_migration(name, checksum) VALUES ($1, $2)", &p![*name, &sum]).await.map_err(|e| e.message)?;
+        q.commit().await.map_err(|e| e.message)?;
+        log(&format!("applied {name}"));
+        ran.push(name.to_string());
+    }
+    Ok(ran)
+}
