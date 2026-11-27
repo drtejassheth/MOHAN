@@ -10,6 +10,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     ("002_adm4a_item_master.sql", include_str!("../migrations/002_adm4a_item_master.sql")),
     ("003_med1_emergency.sql", include_str!("../migrations/003_med1_emergency.sql")),
     ("004_one_step_arrival.sql", include_str!("../migrations/004_one_step_arrival.sql")),
+    ("005_radha_share.sql", include_str!("../migrations/005_radha_share.sql")),
 ];
 
 pub async fn migrate(db: &Db, log: impl Fn(&str)) -> Result<Vec<String>, String> {

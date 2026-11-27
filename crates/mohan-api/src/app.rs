@@ -33,6 +33,9 @@ pub type Cx = Extension<Arc<Ctx>>;
 
 const PUBLIC_ROUTES: &[&str] = &["/v1/health", "/v1/auth/login", "/v1/auth/facilities", "/v1/auth/open"];
 const BODY_LIMIT: usize = 1_048_576;
+/// A RADHA share file can carry the text of many reports, so its import may be larger.
+pub const SHARE_IMPORT_PATH: &str = "/v1/radha/import";
+pub const SHARE_BODY_LIMIT: usize = 16 * 1_048_576;
 
 /// JSON body extractor that reports problems in the MOHAN error format. An empty body reads as `{}`.
 pub struct Body_<T>(pub T);
@@ -104,7 +107,8 @@ async fn context_mw(State(st): State<AppState>, mut req: Request, next: Next) ->
                     Err(e) => return e.into_response(),
                 }
             }
-            if req.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) > BODY_LIMIT {
+            let limit = if path == SHARE_IMPORT_PATH { SHARE_BODY_LIMIT } else { BODY_LIMIT };
+            if req.headers().get("content-length").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<usize>().ok()).unwrap_or(0) > limit {
                 return ApiError::new(413, "payload_too_large", "Request body too large").into_response();
             }
             next.run(req).await
@@ -145,6 +149,7 @@ pub fn build_app_with(db: Db, open_access: bool) -> Router {
         .merge(modules::burns::routes())
         .merge(modules::codes::routes())
         .merge(modules::content::routes())
+        .merge(modules::radha::routes())
         .fallback(|| async { ApiError::not_found("Route") });
     api.layer(middleware::from_fn_with_state(st.clone(), context_mw))
         .layer(axum::extract::DefaultBodyLimit::max(BODY_LIMIT))

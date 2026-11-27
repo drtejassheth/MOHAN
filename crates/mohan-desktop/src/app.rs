@@ -16,6 +16,7 @@ pub enum Route {
     Episode(String),
     Code(String),
     Practice(String),
+    Radha(String),
 }
 
 /// Shared application state, provided at the root.
@@ -554,6 +555,7 @@ fn Shell() -> Element {
                     Route::Episode(id) => rsx! { EpisodeView { key: "{id}", id: id } },
                     Route::Code(id) => rsx! { CodeRunner { key: "{id}", id: Some(id), practice: None } },
                     Route::Practice(p) => { let pk = format!("practice-{p}"); rsx! { CodeRunner { key: "{pk}", id: None, practice: Some(p) } } },
+                    Route::Radha(id) => rsx! { crate::radha::RadhaRecordView { key: "{id}", id: id } },
                 }
             }
         }

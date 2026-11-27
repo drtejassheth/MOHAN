@@ -24,6 +24,12 @@ On **Register**, MOHAN registers the patient, records triage, places them in the
 medico-legal and identification tasks, and for a cardiac arrest starts the code clock. The form shows what
 will happen before anything is saved. Details: [docs/04-one-step-arrival.md](docs/04-one-step-arrival.md).
 
+## Records shared by patients (RADHA)
+
+Patients using the RADHA app can share their profile, clinical record and lab reports as an encrypted `.radha`
+file with a share code. In **Medical › Outpatients › OPD**, open the file, review and correct it, add notes, and
+send an updated file back. Details: [docs/06-radha-shared-records.md](docs/06-radha-shared-records.md).
+
 ## Quick start on macOS
 
 Double-click **`Open MOHAN.command`** in Finder. It builds the two programs (the first build takes a few

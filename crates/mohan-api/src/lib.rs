@@ -7,6 +7,7 @@ pub mod error;
 pub mod migrate;
 pub mod modules;
 pub mod platform;
+pub mod radha_share;
 pub mod seed;
 
 pub use app::{build_app, build_app_with};

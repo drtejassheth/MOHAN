@@ -38,7 +38,7 @@ pub fn roles() -> Vec<RoleDef> {
             permissions: cat(s(&["Adm3c:task.create", "Med1a:board.view", "Med1a:episode.register"]), q(&["Adm1a"])) },
         RoleDef { code: "doctor", name: "Doctor", description: "Assigned clinical care incl. emergency department",
             permissions: cat(
-                cat(s(&["Med2a:chart.read", "Adm3a:breakglass.request", "Adm3c:task.create"]), s(ED_CORE)),
+                cat(s(&["Med2a:chart.read", "Med2a:radha.import", "Med2a:radha.read", "Med2a:radha.edit", "Adm3a:breakglass.request", "Adm3c:task.create"]), s(ED_CORE)),
                 cat(s(&["Med1a:disposition.record", "Med1b:mtp.activate", "Med1c:fluid.authorize"]),
                     q(&["Med1a", "Med1b", "Med1c", "Med1d", "Med2a", "Med3a", "Med3b"])),
             ) },

@@ -240,6 +240,7 @@ pub fn SubdivisionView(code: String) -> Element {
             if code == "Adm4a" && has("Adm4a:item.read") { ItemsScreen { can_create: has("Adm4a:item.create") } }
             if code == "Adm3d" && has("Adm3d:audit.read") { AuditScreen {} }
             if code == "Adm3a" { BreakGlassScreen {} }
+            if code == "Med2a" && has("Med2a:radha.read") { crate::radha::RadhaRecords { can_import: has("Med2a:radha.import") } }
             if code == "Med2a" { ChartLookup {} }
             if code == "Adm3c" && has("Adm3c:outbox.read") { OutboxScreen {} }
             if code == "Med1a" && has("Med1a:board.view") { EdBoard { can_register: has("Med1a:episode.register"), filter: None } }

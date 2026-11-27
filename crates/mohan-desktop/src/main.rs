@@ -4,6 +4,7 @@ mod api;
 mod app;
 mod icons;
 mod med1;
+mod radha;
 mod screens;
 mod smoke;
 

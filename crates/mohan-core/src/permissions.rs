@@ -16,6 +16,9 @@ pub const PERMISSIONS: &[(&str, &str)] = &[
     ("Adm4a:item.create", "Create item master records"),
     // Med2a — clinical chart (Phase 2 placeholder; used to exercise break-glass policy)
     ("Med2a:chart.read", "Read clinical chart of assigned patients"),
+    ("Med2a:radha.import", "Import a patient's records shared from the RADHA app (.radha file + share code)"),
+    ("Med2a:radha.read", "View imported RADHA patient records"),
+    ("Med2a:radha.edit", "Correct imported RADHA records and send an updated file back to the patient"),
     // Med1a — ED registration, triage, flow
     ("Med1a:board.view", "View the ED board and ED episodes"),
     ("Med1a:episode.register", "Register ED arrivals (incl. unknown patients)"),
