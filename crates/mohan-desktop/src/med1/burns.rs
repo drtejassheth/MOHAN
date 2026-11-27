@@ -42,7 +42,7 @@ pub fn BurnsPanel(b: Value, reload: EventHandler<()>) -> Element {
     let mut injury_at = use_signal(|| to_local_input(l.ostr("injuryAt").as_deref()));
     let mut mechanism = use_signal(|| l.ostr("mechanism").unwrap_or_else(|| "flame".into()));
     let mut age = use_signal(|| age0);
-    let mut weight = use_signal(|| l.num("weightKg"));
+    let mut weight = use_signal(|| l.num("weightKg").or(b["episode"].num("weightKg")));
     let mut method = use_signal(|| l.ostr("method").unwrap_or_else(|| if age0.is_some_and(|a| a < 16.0) { "lund_browder".into() } else { "rule_of_nines".into() }));
     let mut band = use_signal(|| l.ostr("ageBand").unwrap_or_else(|| age0.map(|a| lb_age_band(a).to_string()).unwrap_or_else(|| "adult".into())));
     let mut entries = use_signal(|| {
@@ -87,14 +87,16 @@ pub fn BurnsPanel(b: Value, reload: EventHandler<()>) -> Element {
     rsx! {
         div { class: "two-col wide-left",
             div { class: "card",
-                h3 { "Burn assessment" }
-                ContentBadge { status: status_of(&b, "calc.burn-tbsa", "1.0.0"), label: "TBSA (Burns STG pp. 23–24)".to_string() }
+                div { class: "card-head",
+                    h3 { "Assessment" }
+                    ContentBadge { status: status_of(&b, "calc.burn-tbsa", "1.0.0"), label: "TBSA (Burns STG pp. 23–24)".to_string() }
+                }
                 div { class: "inline-form",
-                    label { "Time of burn " input { r#type: "datetime-local", value: "{injury_at}", oninput: move |e| injury_at.set(e.value()) } }
+                    label { "Time " input { r#type: "datetime-local", value: "{injury_at}", oninput: move |e| injury_at.set(e.value()) } }
                     label { "Mechanism " select { value: "{mechanism}", onchange: move |e| mechanism.set(e.value()),
                         for m in ["flame", "scald", "contact", "chemical", "electrical", "lightning", "radiation", "other"] { option { key: "{m}", "{m}" } } } }
                     NumField { label: "Age", unit: "y".to_string(), value: age(), onchange: move |x: Option<f64>| { age.set(x); if let Some(a) = x { band.set(lb_age_band(a).into()); } } }
-                    NumField { label: "Weight (pre-dressing)", unit: "kg".to_string(), value: weight(), onchange: move |x| weight.set(x) }
+                    NumField { label: "Weight", unit: "kg".to_string(), value: weight(), onchange: move |x| weight.set(x) }
                 }
                 div { class: "inline-form",
                     div { class: "seg",
@@ -146,7 +148,7 @@ pub fn BurnsPanel(b: Value, reload: EventHandler<()>) -> Element {
                     span { class: "small muted", "Use palms only for areas outside the regions ticked above (each area counted once)." }
                 }
                 fieldset {
-                    legend { "Red flags" }
+                    legend { "Red Flags" }
                     div { class: "flag-grid",
                         for (fid, label) in BURN_FLAGS.iter().copied() {
                             label { key: "{fid}", class: "check",
@@ -159,7 +161,7 @@ pub fn BurnsPanel(b: Value, reload: EventHandler<()>) -> Element {
                 }
                 if can {
                     div { class: "actions",
-                        button { class: "btn btn-primary", disabled: act.busy() || !tbsa.errors.is_empty(), onclick: record, "Record assessment" }
+                        button { class: "btn btn-primary", disabled: act.busy() || !tbsa.errors.is_empty(), onclick: record, "Save" }
                         ActStatus { act }
                     }
                 }
@@ -175,11 +177,10 @@ pub fn BurnsPanel(b: Value, reload: EventHandler<()>) -> Element {
                     h4 { {care_text(&care.level)} }
                     p { class: "small", "{care.headline}" }
                     ul { class: "small", for r in care.reasons.iter() { li { key: "{r}", "{r}" } } }
-                    ContentBadge { status: status_of(&b, "rule.burn-care-level", "1.0.0"), label: "Care level (STG pp. 19–21, 36)".to_string() }
-                    p { class: "small muted", "Live preview — record the assessment to use it for fluid calculation." }
+                    ContentBadge { status: status_of(&b, "rule.burn-care-level", "1.0.0"), label: "Care level (STG pp. 19–21, 36). Live preview — save the assessment to use it for fluid calculation".to_string() }
                 }
                 if !b.arr("burns").is_empty() {
-                    div { class: "card", h4 { "Recorded assessments" }
+                    div { class: "card", h4 { "History" }
                         for x in b.arr("burns") {
                             div { key: "{x.str_(\"id\")}", class: "hist small",
                                 {format!("{} · {} · ", short_time(x.ostr("recordedAt").as_deref()), x.str_("recordedBy"))}
@@ -259,29 +260,28 @@ fn FluidPanel(b: Value, reload: EventHandler<()>) -> Element {
     let approved = current_status.as_deref() == Some("approved");
     rsx! {
         div { class: "card",
-            h3 { "Fluid resuscitation" }
-            p { class: "small muted", "Three separate records: " strong { "estimate" } " (calculation) → " strong { "order" } " (doctor authorizes an approved protocol) → " strong { "administration" } " (what was actually given). Response is judged on hourly urine output." }
+            h3 { "Fluids " Info { text: "Three separate records: estimate (calculation) → order (doctor authorizes an approved protocol) → administration (what was actually given). Response is judged on hourly urine output.".to_string() } }
             if let Some(o) = order.clone() {
                 div { class: "order-box",
-                    h4 { {format!("✔ Authorized order — {}, {}{}", o.str_("authorizedBy"), fmt_time(o.ostr("authorizedAt").as_deref()), o.ostr("authorizationNote").map(|x| format!(" · “{x}”")).unwrap_or_default())} }
-                    FluidResult { plan: o }
+                    h4 { title: format!("Authorized by {}, {}{}", o.str_("authorizedBy"), fmt_time(o.ostr("authorizedAt").as_deref()), o.ostr("authorizationNote").map(|x| format!(" · “{x}”")).unwrap_or_default()), "✔ Order" }
+                    FluidResult { plan: o.clone() }
                 }
             }
             if open && ctx.has("Med1c:burn.assess") {
                 div { class: "inline-form",
                     div { class: "seg", aria_label: "Population",
-                        span { class: "small strong", "Population (explicit):" }
+                        span { class: "small strong", "Patient:" }
                         button { class: if population() == "adult" { "on" } else { "" }, onclick: move |_| { population.set("adult".into()); protocol.set(String::new()); }, "Adult" }
                         button { class: if population() == "paediatric" { "on" } else { "" }, onclick: move |_| { population.set("paediatric".into()); protocol.set(String::new()); }, "Paediatric" }
                     }
                     label { "Protocol " select { value: "{protocol}", disabled: population.read().is_empty(), onchange: move |e| protocol.set(e.value()),
                         option { value: "", "choose…" }
                         for p in protos.iter() {
-                            option { key: "{p.code}", value: "{p.code}", {format!("{} — {}", p.label, if status_of(&b, p.code, p.version).as_deref() == Some("approved") { "approved" } else { "pending approval" })} }
+                            option { key: "{p.code}", value: "{p.code}", {format!("{}{}", p.label, if status_of(&b, p.code, p.version).as_deref() == Some("approved") { "" } else { " (unapproved)" })} }
                         }
                     } }
                     if protocol() == MODIFIED_BROOKE {
-                        label { "DNS maintenance " select { value: "{maint}", onchange: move |e| maint.set(e.value()),
+                        label { "Maintenance " select { value: "{maint}", onchange: move |e| maint.set(e.value()),
                             option { value: "", "choose…" } option { value: "dns_2500_per_day", "2500 mL/day (STG text)" } option { value: "dns_50_per_kg_day", "50 mL/kg/day (STG table)" } } }
                     }
                     NumField { label: "Weight", unit: "kg".to_string(), value: weight(), onchange: move |x| weight.set(x) }
@@ -293,32 +293,32 @@ fn FluidPanel(b: Value, reload: EventHandler<()>) -> Element {
                             let id = e1.clone();
                             spawn(async move { if calc.run(Some("Estimate calculated"), api::post(&format!("/v1/ed/episodes/{id}/burns/fluid-estimate"), body)).await.is_some() { reload.call(()); } });
                         },
-                        "Calculate estimate"
+                        "Calculate"
                     }
                     ActStatus { act: calc }
                 }
             }
             if let Some(c) = current.clone() {
                 div { class: "estimate-box",
-                    h4 { "Current estimate (not an order)" }
+                    h4 { title: "An estimate is not an order", "Estimate" }
                     ContentBadge { status: current_status.clone(), label: c.str_("protocolCode") }
                     FluidResult { plan: c.clone() }
                     if ctx.has("Med1c:fluid.authorize") && open {
                         div { class: "inline-form",
-                            label { class: "grow", {format!("Authorization note {} ", if c["result"].flag("indicated") { "(optional)" } else { "(required — threshold not met)" })}
+                            label { class: "grow", title: if c["result"].flag("indicated") { "Optional" } else { "Required — threshold not met" }, {if c["result"].flag("indicated") { "Note " } else { "Note (required) " }}
                                 input { value: "{auth_note}", oninput: move |e| auth_note.set(e.value()) } }
                             button { class: "btn btn-primary", disabled: auth.busy() || !approved, onclick: move |_| {
                                 let pid = c.str_("id");
                                 let body = if auth_note.read().trim().is_empty() { json!({}) } else { json!({ "note": auth_note() }) };
                                 spawn(async move { if auth.run(Some("Fluid order authorized"), api::post(&format!("/v1/burns/fluid-plans/{pid}/authorize"), body)).await.is_some() { auth_note.set(String::new()); reload.call(()); } });
-                            }, "Authorize as order" }
+                            }, "Authorize" }
                             ActStatus { act: auth }
-                            if !approved { span { class: "small text-danger", "Blocked: protocol not yet approved by clinical governance (Edu3d)." } }
+                            if !approved { span { class: "small text-danger", title: "Protocol not yet approved by clinical governance (Edu3d)", "Blocked: unapproved" } }
                         }
                     }
                 }
             }
-            h4 { {format!("Fluid administration (total recorded {} mL)", n(given_total))} }
+            h4 { {format!("Given · {} mL", n(given_total))} }
             if open && ctx.has("Med1c:fluid.record") {
                 div { class: "inline-form",
                     label { "Type " select { value: "{fl_kind}", onchange: move |e| fl_kind.set(e.value()), for k in ["resuscitation", "maintenance", "bolus", "other"] { option { key: "{k}", "{k}" } } } }
@@ -371,13 +371,13 @@ fn SepsisPanel(b: Value, reload: EventHandler<()>) -> Element {
     let ep_id = b["episode"].str_("id");
     rsx! {
         div { class: "card",
-            h3 { "Burn sepsis screen "
+            h3 { "Sepsis "
                 if let Some(l) = &last {
                     span { class: if l.flag("suspected") { "badge badge-bad" } else { "badge" },
                         {format!("{} · {}", if l.flag("suspected") { "SEPSIS SUSPECTED".to_string() } else { format!("{}/6", l.int("counted")) }, short_time(l.ostr("recordedAt").as_deref()))} }
                 }
             }
-            ContentBadge { status: status_of(&b, "screen.burn-sepsis", "1.0.0"), label: "Burns STG pp. 45–46 (≥3 criteria)".to_string() }
+            ContentBadge { status: status_of(&b, "screen.burn-sepsis", "1.0.0"), label: "Burns STG pp. 45–46 (≥3 criteria). If suspected: cultures, source identification, empirical broad-spectrum antibiotics per local antibiogram, review at 48–72 h. No routine systemic prophylaxis for uninfected acute burns".to_string() }
             div { class: "flag-grid",
                 for (cid, label) in BURN_SEPSIS_CRITERIA.iter().copied() {
                     label { key: "{cid}", class: "check",
@@ -390,12 +390,11 @@ fn SepsisPanel(b: Value, reload: EventHandler<()>) -> Element {
                 div { class: "actions",
                     button { class: "btn", disabled: act.busy(), onclick: move |_| { let id = ep_id.clone(); spawn(async move {
                         if act.run(Some("Screen recorded"), api::post(&format!("/v1/ed/episodes/{id}/burns/sepsis"), json!({ "criteria": sel() }))).await.is_some() { reload.call(()); }
-                    }); }, "Record screen" }
+                    }); }, "Save" }
                     ActStatus { act }
                 }
             }
             if let Some(l) = &last { if !l.arr("notes").is_empty() { p { class: "small muted", {l.arr("notes").iter().filter_map(|x| x.as_str()).collect::<Vec<_>>().join("; ")} } } }
-            p { class: "small muted", "If suspected: cultures, source identification, empirical broad-spectrum antibiotics per local antibiogram, review at 48–72 h. No routine systemic prophylaxis for uninfected acute burns." }
         }
     }
 }

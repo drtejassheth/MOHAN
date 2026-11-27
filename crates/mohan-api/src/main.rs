@@ -1,8 +1,10 @@
 //! `mohan-api [serve|migrate|seed]` — default `serve`.
 //! Environment: DATABASE_URL (real PostgreSQL; otherwise embedded dev server under MOHAN_PG_DIR or .data/postgres),
-//! HOST (default 127.0.0.1), PORT (default 4310), MOHAN_SEED=1 to seed synthetic data into a real database.
+//! HOST (default 127.0.0.1), PORT (default 4310), MOHAN_SEED=1 to seed synthetic data into a real database,
+//! MOHAN_OPEN_ACCESS=1/0 to force password-free development sign-in on/off (default: on only for the
+//! embedded development database on a loopback address).
 use mohan_api::platform::outbox::OutboxRelay;
-use mohan_api::{Db, build_app, migrate::migrate, modules::tasks::task_notifier, seed::seed_all};
+use mohan_api::{Db, build_app_with, migrate::migrate, modules::tasks::task_notifier, seed::seed_all};
 use std::sync::Arc;
 
 #[tokio::main]
@@ -52,9 +54,13 @@ async fn serve(db: &Db, cmd: &str, host: &str, port: u16) -> Result<(), String> 
     }
     let relay = Arc::new(OutboxRelay::new(db.clone(), vec![task_notifier()]));
     let relay_task = relay.start(1000);
+    let open_access = open_access_allowed(db.kind, host)?;
+    if open_access {
+        println!("[mohan-api] PASSWORD-FREE SIGN-IN ENABLED (development only, this computer only)");
+    }
     let listener = tokio::net::TcpListener::bind((host, port)).await.map_err(|e| format!("cannot listen on {host}:{port}: {e}"))?;
     println!("[mohan-api] listening on http://{host}:{port}");
-    axum::serve(listener, build_app(db.clone()))
+    axum::serve(listener, build_app_with(db.clone(), open_access))
         .with_graceful_shutdown(async {
             let ctrl_c = tokio::signal::ctrl_c();
             #[cfg(unix)]
@@ -72,4 +78,23 @@ async fn serve(db: &Db, cmd: &str, host: &str, port: u16) -> Result<(), String> 
         .map_err(|e| e.to_string())?;
     relay_task.abort();
     Ok(())
+}
+
+/// Password-free sign-in is for building the app on one computer: it is on by default only for the
+/// embedded development database, and it can never be combined with a non-loopback address.
+fn open_access_allowed(db_kind: &str, host: &str) -> Result<bool, String> {
+    let wanted = match std::env::var("MOHAN_OPEN_ACCESS").as_deref() {
+        Ok("1") => true,
+        Ok("0") => false,
+        _ => db_kind == "embedded",
+    };
+    let loopback = host == "localhost" || host.parse::<std::net::IpAddr>().is_ok_and(|a| a.is_loopback());
+    if wanted && !loopback {
+        if std::env::var("MOHAN_OPEN_ACCESS").as_deref() == Ok("1") {
+            return Err(format!("MOHAN_OPEN_ACCESS=1 is refused on {host}: password-free sign-in is only allowed on this computer (127.0.0.1)"));
+        }
+        println!("[mohan-api] password-free sign-in disabled: listening on {host}, not this computer only");
+        return Ok(false);
+    }
+    Ok(wanted)
 }

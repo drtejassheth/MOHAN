@@ -244,7 +244,7 @@ pub fn CodeRunner(id: Option<String>, practice: Option<String>) -> Element {
 
             div { class: "code-grid",
                 div { class: "card prompts",
-                    h3 { "Prompts " span { class: "small muted", "reminders only — nothing is recorded until you press a button" } }
+                    h3 { "Prompts " Info { text: "Reminders only — nothing is recorded until you press a button.".to_string() } }
                     for p in state.prompts.iter() {
                         div { key: "{p.id}", class: format!("prompt prompt-{}", serde_json::to_value(p.level).unwrap().as_str().unwrap_or("info")), "{p.text}" }
                     }
@@ -302,7 +302,7 @@ pub fn CodeRunner(id: Option<String>, practice: Option<String>) -> Element {
                     }
                 }
                 div { class: "card timeline",
-                    h3 { "Event timeline" }
+                    h3 { "Timeline" }
                     table { class: "table dense", tbody {
                         if merged.is_empty() { tr { td { class: "muted", "No events documented yet." } } }
                         for e in merged.iter() {
@@ -431,7 +431,7 @@ fn Summary(events: Vec<Value>, elapsed: i64, outcome: String) -> Element {
     let voided = events.len() - valid.len();
     rsx! {
         div { class: "card print-area",
-            div { class: "card-head", h3 { "Code summary" } button { class: "btn", onclick: move |_| { document::eval("window.print()"); }, "Print" } }
+            div { class: "card-head", h3 { "Summary" } button { class: "btn", onclick: move |_| { document::eval("window.print()"); }, "Print" } }
             p { {format!("Duration {} · outcome ", fmt_clock(elapsed))} strong { {human(&outcome)} } {format!(" · {shocks} shocks · {drugs} drug doses · {voided} voided entries")} }
             ol { class: "small",
                 for e in valid.iter() {

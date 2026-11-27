@@ -1,5 +1,5 @@
 //! Scripted walk-through for verification (development only). Enabled when MOHAN_SMOKE_DIR is set:
-//! signs in as MOHAN_SMOKE_USER, runs MOHAN_SMOKE_STEPS and saves each requested page snapshot
+//! signs in as MOHAN_SMOKE_USER (with MOHAN_SMOKE_PASSWORD, or password-free on a development server), runs MOHAN_SMOKE_STEPS and saves each requested page snapshot
 //! (`{"snap":"name"}` → <dir>/name.html, a self-contained copy of the rendered page), then exits.
 //! Steps: {"click":"text"} {"wait":ms} {"theme":"light"} {"eval":"js"} {"snap":"name"}.
 use crate::api;
@@ -11,14 +11,24 @@ pub fn enabled() -> bool {
     std::env::var("MOHAN_SMOKE_DIR").is_ok()
 }
 
+/// The walk-through signs in itself (otherwise the app's normal start-up sign-in is exercised).
+pub fn signs_in() -> bool {
+    enabled() && std::env::var("MOHAN_SMOKE_USER").is_ok()
+}
+
 pub async fn run(ctx: Ctx) {
     let dir = std::path::PathBuf::from(std::env::var("MOHAN_SMOKE_DIR").unwrap_or_default());
     let _ = std::fs::create_dir_all(&dir);
     let mut report = vec![];
     tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
-    if let (Ok(u), Ok(p)) = (std::env::var("MOHAN_SMOKE_USER"), std::env::var("MOHAN_SMOKE_PASSWORD")) {
+    if let Ok(u) = std::env::var("MOHAN_SMOKE_USER") {
         let fac = std::env::var("MOHAN_SMOKE_FACILITY").unwrap_or_else(|_| "FAC-01".into());
-        match api::login(&u, &p, &fac).await {
+        // With a password: password sign-in. Without: the development server's password-free sign-in.
+        let r = match std::env::var("MOHAN_SMOKE_PASSWORD") {
+            Ok(p) => api::login(&u, &p, &fac).await,
+            Err(_) => api::open_login(&u, &fac).await,
+        };
+        match r {
             Ok(_) => {
                 refresh_me(ctx).await;
                 report.push("login ok".to_string());

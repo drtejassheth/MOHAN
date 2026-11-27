@@ -1,5 +1,6 @@
 //! Clinical rules for the Medical ring. Pure functions; every result carries its protocol code and version.
 pub mod acls;
+pub mod arrival;
 pub mod burns;
 pub mod checklists;
 pub mod registry;
@@ -7,6 +8,7 @@ pub mod scores;
 pub mod triage;
 
 pub use acls::*;
+pub use arrival::*;
 pub use burns::*;
 pub use checklists::*;
 pub use registry::*;

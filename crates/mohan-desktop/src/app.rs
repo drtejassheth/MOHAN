@@ -1,7 +1,7 @@
 //! Application shell: sign-in, top bar, ring navigation and routing.
 use crate::api::{self, J, STATUS, SESSION_ENDED, fmt_time, human};
 use crate::icons::*;
-use crate::med1::{code_runner::CodeRunner, episode::EpisodeView};
+use crate::med1::{arrival::ArrivalForm, code_runner::CodeRunner, episode::EpisodeView};
 use crate::screens::{Home, RingView, SubdivisionView};
 use dioxus::prelude::*;
 use serde_json::Value;
@@ -10,6 +10,7 @@ use std::collections::HashSet;
 #[derive(Clone, Debug, PartialEq)]
 pub enum Route {
     Home,
+    Arrival,
     Ring(String),
     Sub(String),
     Episode(String),
@@ -52,13 +53,51 @@ fn settings_path() -> std::path::PathBuf {
     api::data_dir().join("settings.json")
 }
 
+fn read_settings() -> Value {
+    std::fs::read_to_string(settings_path()).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).filter(|v| v.is_object()).unwrap_or_else(|| serde_json::json!({}))
+}
+
+fn save_setting(key: &str, value: Value) {
+    let mut s = read_settings();
+    s[key] = value;
+    let _ = std::fs::write(settings_path(), s.to_string());
+}
+
 fn read_theme() -> String {
-    std::fs::read_to_string(settings_path())
-        .ok()
-        .and_then(|s| serde_json::from_str::<Value>(&s).ok())
-        .and_then(|v| v["theme"].as_str().map(String::from))
-        .filter(|t| t == "light")
-        .unwrap_or_else(|| "dark".into())
+    read_settings()["theme"].as_str().filter(|t| *t == "light").unwrap_or("dark").to_string()
+}
+
+/// DEVELOPMENT ONLY: the account the app opens with when the server allows password-free sign-in.
+pub const DEFAULT_OPEN_USER: &str = "master.demo";
+
+/// Whether the server offers password-free sign-in (None until the server has answered).
+pub static OPEN_ACCESS: GlobalSignal<Option<bool>> = Signal::global(|| None);
+static OPEN_ERROR: GlobalSignal<Option<String>> = Signal::global(|| None);
+static OPEN_ASKED: GlobalSignal<bool> = Signal::global(|| false);
+
+/// Sign in without a password as `username` (falling back to the default account), then load the user.
+pub async fn open_sign_in(ctx: Ctx, username: &str) -> bool {
+    let fac = read_settings()["facility"].as_str().unwrap_or("FAC-01").to_string();
+    let mut r = api::open_login(username, &fac).await;
+    if r.is_err() && username != DEFAULT_OPEN_USER {
+        r = api::open_login(DEFAULT_OPEN_USER, &fac).await;
+    }
+    match r {
+        Ok(v) => {
+            save_setting("user", v["user"]["username"].clone());
+            *OPEN_ERROR.write() = None;
+            refresh_me(ctx).await;
+            true
+        }
+        Err(e) => {
+            *OPEN_ERROR.write() = Some(e.to_string());
+            false
+        }
+    }
+}
+
+fn saved_user() -> String {
+    read_settings()["user"].as_str().unwrap_or(DEFAULT_OPEN_USER).to_string()
 }
 
 pub const CSS: &str = include_str!("../assets/styles.css");
@@ -75,7 +114,7 @@ pub fn App() -> Element {
     // Theme lives on <html data-theme>, so the stylesheet's :root tokens switch.
     use_effect(move || {
         let t = ctx.theme.read().clone();
-        let _ = std::fs::write(settings_path(), serde_json::json!({ "theme": t }).to_string());
+        save_setting("theme", serde_json::json!(t));
         document::eval(&format!("document.documentElement.dataset.theme = '{t}';"));
     });
 
@@ -94,20 +133,45 @@ pub fn App() -> Element {
         }
     });
 
-    // A 401 anywhere ends the session.
+    // Ask the server once whether it offers password-free sign-in; if so, open straight in.
+    use_effect(move || {
+        if STATUS.read().connected && !*OPEN_ASKED.peek() && !crate::smoke::signs_in() {
+            *OPEN_ASKED.write() = true;
+            spawn(async move {
+                let Ok(r) = api::facilities().await else {
+                    *OPEN_ASKED.write() = false; // ask again on the next health tick
+                    return;
+                };
+                let open = r.flag("openAccess");
+                *OPEN_ACCESS.write() = Some(open);
+                if open && ctx.me.peek().is_none() {
+                    open_sign_in(ctx, &saved_user()).await;
+                }
+            });
+        }
+    });
+
+    // A 401 anywhere ends the session; with password-free sign-in the app simply signs in again.
     use_effect(move || {
         if SESSION_ENDED.read().is_some() {
             let mut me = ctx.me;
             me.set(None);
+            if *OPEN_ACCESS.peek() == Some(true) {
+                spawn(async move {
+                    open_sign_in(ctx, &saved_user()).await;
+                });
+            }
         }
     });
 
     let signed_in = ctx.me.read().is_some();
+    // Until the server says otherwise, show "Opening…" rather than a password form.
+    let opening = !signed_in && !crate::smoke::signs_in() && *OPEN_ACCESS.read() != Some(false);
     rsx! {
         style { {CSS} }
         div { class: "app", spellcheck: "false",
-            div { class: "env-banner", role: "note", "DEVELOPMENT BUILD · SYNTHETIC DATA ONLY · DEV-LOCAL IDENTITY — NOT FOR PATIENT CARE" }
-            if signed_in { Shell {} } else { Login {} }
+            div { class: "env-banner", role: "note", title: "Development build · synthetic data only · no password (this computer only)", "TEST VERSION · NOT FOR PATIENT CARE" }
+            if signed_in { Shell {} } else if opening { Opening {} } else { Login {} }
         }
     }
 }
@@ -184,6 +248,98 @@ pub fn StatusPill() -> Element {
     }
 }
 
+/// Shown for the moment between start-up and the automatic sign-in.
+#[component]
+fn Opening() -> Element {
+    let ctx = use_context::<Ctx>();
+    let err = OPEN_ERROR.read().clone();
+    rsx! {
+        main { class: "login",
+            div { class: "login-orbs", aria_hidden: "true", span {} span {} span {} }
+            div { class: "card login-card",
+                div { class: "login-brand",
+                    LogoMark { size: 52 }
+                    div { h1 { "MOHAN" } p { class: "muted", "Hospital Network" } }
+                }
+                StatusPill {}
+                if let Some(e) = err {
+                    p { class: "alert alert-error", role: "alert", "Could not open MOHAN: {e}" }
+                    button { class: "btn btn-primary", onclick: move |_| { spawn(async move { open_sign_in(ctx, DEFAULT_OPEN_USER).await; }); }, "Try again" }
+                } else {
+                    p { class: "muted", if STATUS.read().connected { "Opening…" } else { "Waiting for the MOHAN server to start…" } }
+                }
+            }
+        }
+    }
+}
+
+/// DEVELOPMENT ONLY: switch to another person's view without a password (to see what each role sees).
+#[component]
+fn SwitchUser(current: String) -> Element {
+    let ctx = use_context::<Ctx>();
+    let mut open = use_signal(|| false);
+    let mut users = use_signal(Vec::<Value>::new);
+    let mut busy = use_signal(|| false);
+    let me = ctx.me.read().clone().unwrap_or_default();
+    let display = me["user"].str_("displayName");
+    let roles: Vec<String> = me.arr("roles").iter().filter_map(|r| r.as_str().map(String::from)).collect();
+    let role_text = if roles.is_empty() { "no role".to_string() } else { roles.iter().map(|r| human(r)).collect::<Vec<_>>().join(", ") };
+    let fac = me["facility"].str_("code");
+    let toggle = move |_| {
+        let now = !open();
+        open.set(now);
+        if now && users.read().is_empty() {
+            let fac = fac.clone();
+            spawn(async move {
+                if let Ok(r) = api::open_users(&fac).await {
+                    users.set(r.arr("users"));
+                }
+            });
+        }
+    };
+    rsx! {
+        div { class: "switch-user",
+            button { class: "user-chip", title: "Switch user (development: no password)", aria_haspopup: "menu", aria_expanded: open(), onclick: toggle,
+                span { class: "avatar", aria_hidden: "true", {let i = initials(&display); if i.is_empty() { "•".to_string() } else { i }} }
+                span { class: "user-text", "{display}" small { "{role_text}" } }
+                span { class: "chev", aria_hidden: "true", "▾" }
+            }
+            if open() {
+                div { class: "user-menu card", role: "menu",
+                    p { class: "small muted", "View as" }
+                    if users.read().is_empty() { p { class: "small muted", "Loading…" } }
+                    for u in users.read().iter() {
+                        {
+                            let un = u.str_("username");
+                            let is_me = un == current;
+                            let roles = u.arr("roles").iter().filter_map(|r| r.as_str().map(String::from)).collect::<Vec<_>>().join(", ");
+                            let un2 = un.clone();
+                            rsx! {
+                                button { key: "{un}", role: "menuitem", class: if is_me { "user-item on" } else { "user-item" }, disabled: busy() || is_me,
+                                    onclick: move |_| {
+                                        let un = un2.clone();
+                                        busy.set(true);
+                                        spawn(async move {
+                                            api::logout().await;
+                                            let mut r = ctx.route;
+                                            r.set(Route::Home);
+                                            open_sign_in(ctx, &un).await;
+                                            busy.set(false);
+                                            open.set(false);
+                                        });
+                                    },
+                                    strong { {u.str_("displayName")} }
+                                    small { "{roles}" }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 #[component]
 fn Login() -> Element {
     let ctx = use_context::<Ctx>();
@@ -236,7 +392,7 @@ fn Login() -> Element {
             div { class: "card login-card",
                 div { class: "login-brand",
                     LogoMark { size: 52 }
-                    div { h1 { "MOHAN" } p { class: "muted", "Multi-Operative Hospital Administration Network" } }
+                    div { h1 { "MOHAN" } p { class: "muted", "Hospital Network" } }
                 }
                 div { class: "login-rings", aria_hidden: "true",
                     for c in ["Med", "Mnt", "Adm", "Edu"] {
@@ -264,7 +420,7 @@ fn Login() -> Element {
                 button { class: "btn btn-primary", disabled: busy() || !connected, onclick: move |_| submit(),
                     if busy() { "Signing in…" } else { "Sign in" }
                 }
-                p { class: "muted small", "Development sign-in. Production uses the hospital identity provider (OIDC + MFA)." }
+                
             }
         }
     }
@@ -287,6 +443,7 @@ fn Shell() -> Element {
     let role_text = if roles.is_empty() { "no role".to_string() } else { roles.iter().map(|r| human(r)).collect::<Vec<_>>().join(", ") };
     let bg = me.arr("breakGlass");
     let rings = ctx.rings.read().clone();
+    let open_access = *OPEN_ACCESS.read() == Some(true);
 
     rsx! {
         header { class: "topbar",
@@ -297,13 +454,21 @@ fn Shell() -> Element {
             span { class: "facility", title: "Current facility", {me["facility"].str_("code")} }
             StatusPill {}
             span { class: "spacer" }
+            if ctx.has("Med1a:episode.register") {
+                button { class: "btn btn-primary topbar-action", title: "Register a patient arriving at the emergency department",
+                    onclick: move |_| ctx.go(Route::Arrival), "+ Arrival" }
+            }
             Clock {}
-            span { class: "user-chip", title: roles.join(", "),
-                span { class: "avatar", aria_hidden: "true", {let i = initials(&display); if i.is_empty() { "•".to_string() } else { i }} }
-                span { class: "user-text", "{display}" small { "{role_text}" } }
+            if open_access {
+                SwitchUser { current: me["user"].str_("username") }
+            } else {
+                span { class: "user-chip", title: roles.join(", "),
+                    span { class: "avatar", aria_hidden: "true", {let i = initials(&display); if i.is_empty() { "•".to_string() } else { i }} }
+                    span { class: "user-text", "{display}" small { "{role_text}" } }
+                }
             }
             ThemeToggle {}
-            button { class: "icon-btn", aria_label: "Sign out", title: "Sign out",
+            if !open_access { button { class: "icon-btn", aria_label: "Sign out", title: "Sign out",
                 onclick: move |_| {
                     spawn(async move {
                         api::logout().await;
@@ -313,7 +478,7 @@ fn Shell() -> Element {
                     });
                 },
                 LogoutIcon {}
-            }
+            } }
         }
         if !bg.is_empty() {
             div { class: "bg-banner", role: "alert",
@@ -324,9 +489,9 @@ fn Shell() -> Element {
         div { class: "layout",
             nav { class: "sidenav", aria_label: "Process rings",
                 button { class: if route == Route::Home { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(Route::Home),
-                    span { class: "nav-icon", HomeIcon {} } "Command centre"
+                    span { class: "nav-icon", HomeIcon {} } "Home"
                 }
-                div { class: "nav-section", "Process rings" }
+                div { class: "nav-section", "Rings" }
                 for r in rings.iter() {
                     {
                         let code = r.str_("code");
@@ -338,7 +503,6 @@ fn Shell() -> Element {
                                     onclick: move |_| ctx.go(Route::Ring(c2.clone())),
                                     span { class: "nav-icon", RingIcon { code: code.clone() } }
                                     {r.str_("name")}
-                                    span { class: "nav-code", "{code}" }
                                 }
                                 if is_active {
                                     for d in r.arr("divisions") {
@@ -353,7 +517,6 @@ fn Shell() -> Element {
                                                             let mut o = opened.write();
                                                             if !o.remove(&dc2) { o.insert(dc2.clone()); }
                                                         },
-                                                        span { class: "nav-code", "{dcode}" }
                                                         {d.str_("name")}
                                                     }
                                                     if open {
@@ -366,7 +529,6 @@ fn Shell() -> Element {
                                                                 rsx! {
                                                                     button { key: "{scode}", class: cls, title: format!("{} · {}", scode, s.str_("formalName")),
                                                                         onclick: move |_| ctx.go(Route::Sub(s2.clone())),
-                                                                        span { class: "nav-code", {scode[scode.len() - 2..].to_string()} }
                                                                         {s.str_("name")}
                                                                     }
                                                                 }
@@ -386,6 +548,7 @@ fn Shell() -> Element {
             main { class: "content",
                 match route.clone() {
                     Route::Home => rsx! { Home {} },
+                    Route::Arrival => rsx! { ArrivalForm {} },
                     Route::Ring(c) => rsx! { RingView { code: c } },
                     Route::Sub(c) => rsx! { SubdivisionView { key: "{c}", code: c } },
                     Route::Episode(id) => rsx! { EpisodeView { key: "{id}", id: id } },

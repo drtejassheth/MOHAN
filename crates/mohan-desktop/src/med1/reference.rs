@@ -1,7 +1,7 @@
 //! Med1d codes list and ACLS reference; Med1b trauma pathways; Edu3d protocol registry.
 use crate::api::{self, J, fmt_time, human};
 use crate::app::{Ctx, Route};
-use crate::med1::common::{ActStatus, ReasonButton, use_act};
+use crate::med1::common::{ActStatus, ReasonButton, use_act, Info};
 use dioxus::prelude::*;
 use mohan_core::clinical::{CONTENT, H_AND_T, INJURY_PATHWAYS};
 use serde_json::{Value, json};
@@ -36,10 +36,9 @@ pub fn CodesHome(can_run: bool) -> Element {
     rsx! {
         if can_run {
             div { class: "card",
-                div { class: "card-head", h3 { "Codes (last 7 days)" }
-                    div { class: "actions", button { class: "btn", onclick: move |_| ctx.go(Route::Practice("adult".into())), "Practice code (adult)" } } }
+                div { class: "card-head", h3 { "Codes " Info { text: "Last 7 days. Start a real code from the patient's ED episode (Code tab) so every event is tied to the correct identity.".to_string() } }
+                    div { class: "actions", button { class: "btn", onclick: move |_| ctx.go(Route::Practice("adult".into())), "Practice" } } }
                 if let Some(e) = err() { p { class: "alert alert-error", "{e}" } }
-                p { class: "small muted", "Start a real code from the patient's ED episode (Code / ACLS tab) so every event is tied to the correct identity." }
                 table { class: "table",
                     thead { tr { th { "Patient" } th { "Location" } th { "Started" } th { "Status" } th { "Scribe" } th {} } }
                     tbody {
@@ -73,14 +72,13 @@ pub fn CodesHome(can_run: bool) -> Element {
 pub fn AclsReference() -> Element {
     rsx! {
         div { class: "card",
-            h3 { "ACLS reference" }
-            p { class: "small muted", "Structured from the supplied ACLS Provider Handbook (2020–2025; AHA/ILCOR 2020). Reference only — local approval status is shown in the Edu3d registry." }
+            h3 { "ACLS " Info { text: "Structured from the supplied ACLS Provider Handbook (2020–2025; AHA/ILCOR 2020). Reference only — local approval status is shown in the Edu3d registry.".to_string() } }
             div { class: "ref-grid",
                 for a in CONTENT.iter().filter(|c| c.owner_code == "Med1d") {
                     div { key: "{a.code}", class: "ref-card", h4 { "{a.title}" } p { class: "small", "{a.summary}" } }
                 }
-                div { class: "ref-card", h4 { "Reversible causes — H's & T's" } ul { class: "small cols-2", for h in H_AND_T.iter() { li { key: "{h}", "{h}" } } } }
-                div { class: "ref-card", h4 { "High-quality CPR" }
+                div { class: "ref-card", h4 { "H's & T's" } ul { class: "small cols-2", for h in H_AND_T.iter() { li { key: "{h}", "{h}" } } } }
+                div { class: "ref-card", h4 { "CPR" }
                     ul { class: "small",
                         li { "Rate 100–120/min, depth 5–6 cm, full recoil, minimal interruptions (<10 s)." }
                         li { "30:2 without advanced airway; 1 breath every 6 s with advanced airway." }
@@ -102,7 +100,7 @@ pub fn AclsReference() -> Element {
 pub fn TraumaReference() -> Element {
     rsx! {
         div { class: "card",
-            h3 { "Trauma injury pathways (STG Trauma)" }
+            h3 { "Injuries " Info { text: "Trauma injury pathways (STG Trauma).".to_string() } }
             div { class: "ref-grid",
                 for p in INJURY_PATHWAYS.iter() {
                     div { key: "{p.id}", class: "ref-card",
@@ -136,8 +134,7 @@ pub fn ContentRegistry(can_approve: bool) -> Element {
     let sources = d["sources"].clone();
     rsx! {
         div { class: "card",
-            div { class: "card-head", h3 { "Clinical protocol registry" } ActStatus { act } }
-            p { class: "small muted", "Every calculator, score, checklist and algorithm used by the Medical ring, with its source, version and approval state. Unapproved content is shown as reference with a warning; a burn fluid plan cannot become an order until its protocol is approved here." }
+            div { class: "card-head", h3 { "Protocols " Info { text: "Every calculator, score, checklist and algorithm used by the Medical ring, with its source, version and approval state. Unapproved content is shown as reference with a warning; a burn fluid plan cannot become an order until its protocol is approved here.".to_string() } } ActStatus { act } }
             for o in owners.iter() {
                 div { key: "{o}",
                     h4 { class: "code", "{o}" }

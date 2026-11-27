@@ -150,6 +150,11 @@ pub async fn login(username: &str, password: &str, facility: &str) -> ApiResult 
         false,
     )
     .await?;
+    Ok(keep_token(r))
+}
+
+/// Store the session token in process memory only and hand the rest to the UI.
+fn keep_token(r: Value) -> Value {
     let token = r["token"].as_str().map(String::from);
     *TOKEN.write().unwrap() = token;
     *SESSION_ENDED.write() = None;
@@ -157,7 +162,18 @@ pub async fn login(username: &str, password: &str, facility: &str) -> ApiResult 
     if let Some(o) = rest.as_object_mut() {
         o.remove("token"); // UI never holds the token
     }
-    Ok(rest)
+    rest
+}
+
+/// DEVELOPMENT ONLY: password-free sign-in, offered by the local development server.
+pub async fn open_login(username: &str, facility: &str) -> ApiResult {
+    let r = send(reqwest::Method::POST, "/v1/auth/open", Some(json!({ "username": username, "facilityCode": facility })), None, false).await?;
+    Ok(keep_token(r))
+}
+
+/// DEVELOPMENT ONLY: who can be chosen on the password-free sign-in.
+pub async fn open_users(facility: &str) -> ApiResult {
+    send(reqwest::Method::GET, &format!("/v1/auth/open?facilityCode={facility}"), None, None, false).await
 }
 
 pub async fn logout() {

@@ -3,7 +3,7 @@ use crate::api::{self, J, fmt_time, human, new_key};
 use crate::app::{Ctx, Route, refresh_me};
 use crate::icons::*;
 use crate::med1::board::EdBoard;
-use crate::med1::common::{ActStatus, ConfirmButton, use_act};
+use crate::med1::common::{ActStatus, ConfirmButton, Info, use_act};
 use crate::med1::reference::{CodesHome, ContentRegistry, TraumaReference};
 use dioxus::prelude::*;
 use mohan_core::schemas::{ITEM_TYPES, TASK_REASON_REQUIRED, task_transitions};
@@ -48,23 +48,23 @@ fn EdSnapshot() -> Element {
     let Some(rows) = rows() else { return rsx! {} };
     let count = |f: &dyn Fn(&Value) -> bool| rows.iter().filter(|r| f(r)).count();
     let tiles = [
-        ("RED", count(&|r| r["triageCategory"] == "RED"), "Immediate", "stat-red"),
-        ("YELLOW", count(&|r| r["triageCategory"] == "YELLOW"), "Within 30 min", "stat-yellow"),
-        ("GREEN", count(&|r| r["triageCategory"] == "GREEN"), "Within 60 min", "stat-green"),
-        ("Untriaged", count(&|r| r["triageCategory"].is_null()), "Awaiting triage", "stat-none"),
-        ("Active codes", count(&|r| !r["activeCodeId"].is_null()), "Resuscitation", "stat-alert"),
-        ("MTP active", count(&|r| r.flag("mtpActive")), "Blood bank alerted", "stat-alert"),
+        ("Red", count(&|r| r["triageCategory"] == "RED"), "Immediate", "stat-red"),
+        ("Yellow", count(&|r| r["triageCategory"] == "YELLOW"), "Within 30 min", "stat-yellow"),
+        ("Green", count(&|r| r["triageCategory"] == "GREEN"), "Within 60 min", "stat-green"),
+        ("Waiting", count(&|r| r["triageCategory"].is_null()), "Not yet triaged", "stat-none"),
+        ("Codes", count(&|r| !r["activeCodeId"].is_null()), "Resuscitation in progress", "stat-alert"),
+        ("MTP", count(&|r| r.flag("mtpActive")), "Massive transfusion active", "stat-alert"),
     ];
     rsx! {
         button { class: "card ed-snapshot", aria_label: "Open the emergency board", onclick: move |_| ctx.go(Route::Sub("Med1a".into())),
             div { class: "card-head",
-                h3 { span { class: "live-dot", aria_hidden: "true" } "Emergency department · live" }
-                span { class: "small muted", {format!("{} in department · open board ", rows.len())} ChevronIcon {} }
+                h3 { span { class: "live-dot", aria_hidden: "true" } "Emergency" }
+                span { class: "small muted", {format!("{} patients ", rows.len())} ChevronIcon {} }
             }
             div { class: "stat-row",
                 for (label, n, sub, cls) in tiles {
-                    div { key: "{label}", class: format!("stat {cls} {}", if n > 0 { "has" } else { "" }),
-                        strong { "{n}" } span { "{label}" } small { "{sub}" }
+                    div { key: "{label}", class: format!("stat {cls} {}", if n > 0 { "has" } else { "" }), title: "{sub}",
+                        strong { "{n}" } span { "{label}" }
                     }
                 }
             }
@@ -89,14 +89,22 @@ pub fn Home() -> Element {
         section {
             div { class: "hero",
                 div {
-                    p { class: "eyebrow", {format!("Command centre · {}", me["facility"].str_("code"))} }
+                    p { class: "eyebrow", {me["facility"].str_("code")} }
                     h1 { {format!("{}, {first_name}", greeting())} }
-                    p { class: "muted", "Four process rings · sixteen divisions · one connected hospital network." }
                 }
                 div { class: "hero-stats",
-                    div { strong { {mine.len().to_string()} } span { "queues you can open" } }
-                    div { strong { {IMPLEMENTED.len().to_string()} } span { "modules live" } }
-                    div { strong { {notes.read().len().to_string()} } span { "notifications" } }
+                    div { strong { {mine.len().to_string()} } span { "Queues" } }
+                    div { strong { {IMPLEMENTED.len().to_string()} } span { "Live" } }
+                    div { strong { {notes.read().len().to_string()} } span { "Alerts" } }
+                }
+            }
+            if ctx.has("Med1a:episode.register") {
+                button { class: "card quick-arrival", onclick: move |_| ctx.go(Route::Arrival),
+                    span { class: "quick-plus", aria_hidden: "true", "+" }
+                    span { class: "quick-text",
+                        strong { "New Arrival" }
+                    }
+                    ChevronIcon {}
                 }
             }
             if ctx.has("Med1a:board.view") { EdSnapshot {} }
@@ -110,17 +118,16 @@ pub fn Home() -> Element {
                             button { key: "{code}", class: "card ring-card ring-{code}", onclick: move |_| ctx.go(Route::Ring(c2.clone())),
                                 div { class: "ring-card-head",
                                     span { class: "ring-chip", RingIcon { code: code.clone() } }
-                                    div { h2 { {r.str_("name")} } span { class: "nav-code", "{code} ring" } }
+                                    div { h2 { {r.str_("name")} } }
                                 }
                                 ol {
                                     for d in r.arr("divisions") {
-                                        li { key: "{d.str_(\"code\")}", span { class: "nav-code", {d.str_("code")} } {d.str_("name")} }
+                                        li { key: "{d.str_(\"code\")}", title: d.str_("formalName"), {d.str_("name")} }
                                     }
                                 }
-                                div { class: "meter", aria_label: "{avail} of 16 queues available",
+                                div { class: "meter", aria_label: "{avail} of 16 queues available", title: "{avail} of 16 queues open to you",
                                     span { style: format!("width: {}%", avail as f64 / 16.0 * 100.0) }
                                 }
-                                p { class: "muted small", "{avail} of 16 queues available to you" }
                             }
                         }
                     }
@@ -128,25 +135,25 @@ pub fn Home() -> Element {
             }
             div { class: "two-col",
                 div { class: "card",
-                    h3 { "Your work queues" }
+                    h3 { "My Queues" }
                     if mine.is_empty() {
-                        p { class: "muted", "No queues assigned to your role." }
+                        p { class: "muted", "None" }
                     } else {
                         ul { class: "link-list queue-list",
                             for s in mine.iter() {
                                 {
                                     let sc = s.str_("code");
                                     let s2 = sc.clone();
-                                    rsx! { li { key: "{sc}", button { class: "link", onclick: move |_| ctx.go(Route::Sub(s2.clone())), span { class: "nav-code", "{sc}" } {s.str_("name")} } } }
+                                    rsx! { li { key: "{sc}", button { class: "link", title: s.str_("formalName"), onclick: move |_| ctx.go(Route::Sub(s2.clone())), {s.str_("name")} } } }
                                 }
                             }
                         }
                     }
                 }
                 div { class: "card",
-                    h3 { "Recent notifications" }
+                    h3 { "Alerts" }
                     if notes.read().is_empty() {
-                        p { class: "muted", "Nothing outstanding." }
+                        p { class: "muted", "None" }
                     } else {
                         ul { class: "link-list",
                             for n in notes.read().iter().take(8) {
@@ -168,14 +175,13 @@ pub fn RingView(code: String) -> Element {
         section { class: "ring-{code}",
             div { class: "page-head",
                 span { class: "ring-chip big-chip", RingIcon { code: code.clone() } }
-                div { p { class: "eyebrow", "{code} ring" } h1 { {ring.str_("name")} } }
+                div { h1 { {ring.str_("name")} } }
             }
             div { class: "div-grid",
                 for d in ring.arr("divisions") {
                     div { key: "{d.str_(\"code\")}", class: "card div-card",
                         div { class: "div-card-head",
-                            span { class: "nav-code", {d.str_("code")} }
-                            div { h2 { {d.str_("name")} } p { class: "formal", {d.str_("formalName")} } }
+                            div { h2 { title: d.str_("formalName"), {d.str_("name")} } }
                         }
                         div { class: "sub-list",
                             for s in d.arr("subdivisions") {
@@ -186,11 +192,10 @@ pub fn RingView(code: String) -> Element {
                                     let s2 = sc.clone();
                                     rsx! {
                                         button { key: "{sc}", class: "sub-row", title: s.str_("formalName"), onclick: move |_| ctx.go(Route::Sub(s2.clone())),
-                                            span { class: "nav-code", "{sc}" }
                                             span { class: "sub-name", {s.str_("name")} }
                                             span { class: if is_live { "badge badge-ok" } else { "badge badge-muted" },
-                                                {if is_live { "Live".to_string() } else { format!("Phase {}", s.int("phase")) }} }
-                                            span { class: access.0, {access.1} }
+                                                {if is_live { "Live" } else { "Planned" }} }
+                                            if access.1 == "no access" { span { class: access.0, "Locked" } }
                                             ChevronIcon {}
                                         }
                                     }
@@ -228,11 +233,9 @@ pub fn SubdivisionView(code: String) -> Element {
             div { class: "page-head",
                 span { class: "ring-chip big-chip", RingIcon { code: rc.clone() } }
                 div {
-                    p { class: "eyebrow", "{code}" }
-                    h1 { {sub.str_("name")} }
-                    p { class: "formal", {sub.str_("formalName")} }
+                    h1 { title: "{code} · {sub.str_(\"formalName\")}", {sub.str_("name")} }
                 }
-                span { class: if is_live { "badge status-badge badge-ok" } else { "badge status-badge badge-muted" }, {phase_label(phase, &code)} }
+                span { class: if is_live { "badge status-badge badge-ok" } else { "badge status-badge badge-muted" }, title: phase_label(phase, &code), {if is_live { "Live" } else { "Planned" }} }
             }
             if code == "Adm4a" && has("Adm4a:item.read") { ItemsScreen { can_create: has("Adm4a:item.create") } }
             if code == "Adm3d" && has("Adm3d:audit.read") { AuditScreen {} }
@@ -246,14 +249,14 @@ pub fn SubdivisionView(code: String) -> Element {
             if code == "Edu3d" && has("Edu3d:content.read") { ContentRegistry { can_approve: has("Edu3d:content.approve") } }
             if !IMPLEMENTED.contains(&code.as_str()) && phase > 1 {
                 div { class: "card notice",
-                    strong { "Module not yet built." }
-                    {format!(" {code} is scheduled for Phase {phase}. Until then this screen only shows the cross-ring task queue routed to {code}, so work requested of this subdivision is still visible and accountable.")}
+                    strong { "Coming soon" }
+                    Info { text: format!("{code} is scheduled for Phase {phase}. Until then this screen only shows the tasks sent to {code}, so work requested of it is still visible.") }
                 }
             }
             if can_view_queue {
                 TaskQueue { code: code.clone(), can_work: sub.flag("canWork") }
             } else {
-                div { class: "card notice", "Your role has no access to the {code} queue." }
+                div { class: "card notice", "No access" }
             }
         }
     }
@@ -282,7 +285,7 @@ fn TaskQueue(code: String, can_work: bool) -> Element {
     let workable: Vec<String> = ctx.all_subs().iter().filter(|s| s.flag("canWork")).map(|s| s.str_("code")).collect();
     rsx! {
         div { class: "card",
-            div { class: "card-head", h3 { "Task queue routed to {code}" } button { class: "btn", onclick: move |_| reload(), "Refresh" } }
+            div { class: "card-head", h3 { "Tasks" } button { class: "btn", onclick: move |_| reload(), "Refresh" } }
             if let Some(e) = err() { p { class: "alert alert-error", role: "alert", "{e}" } }
             if !workable.is_empty() { NewTaskForm { origins: workable.clone(), on_created: move |_| reload() } }
             table { class: "table",
@@ -415,7 +418,7 @@ fn ItemsScreen(can_create: bool) -> Element {
     };
     rsx! {
         div { class: "card",
-            h3 { "Item master" }
+            h3 { "Items" }
             if can_create {
                 div { class: "inline-form",
                     label { "Code " input { value: val("code"), placeholder: "SYR-5ML", oninput: move |e| set("code", e.value()) } }
@@ -472,7 +475,7 @@ fn AuditScreen() -> Element {
     rsx! {
         div { class: "card",
             div { class: "card-head",
-                h3 { "Audit trail" }
+                h3 { "Audit Trail" }
                 div { class: "actions",
                     button { class: "btn", onclick: move |_| { spawn(async move {
                         let v = match api::get("/v1/audit/verify").await { Ok(v) => v, Err(e) => json!({ "ok": false, "error": e.to_string() }) };
@@ -538,8 +541,7 @@ fn BreakGlassScreen() -> Element {
     rsx! {
         if ctx.has("Adm3a:breakglass.request") {
             div { class: "card bg-card",
-                h3 { "Break-glass emergency access" }
-                p { class: "muted", "Use only when a patient needs care now and you lack routine access. Scoped to one patient, max 60 minutes, reviewed afterwards." }
+                h3 { "Emergency Access " Info { text: "Break-glass. Use only when a patient needs care now and you lack routine access. Scoped to one patient, max 60 minutes, reviewed afterwards.".to_string() } }
                 div { class: "inline-form",
                     label { "Patient ref " input { value: "{patient}", placeholder: "PT-SYN-0001", oninput: move |e| patient.set(e.value()) } }
                     label { "Minutes " input { r#type: "number", min: 5, max: 60, value: "{minutes}", oninput: move |e| minutes.set(e.value().parse().unwrap_or(30)) } }
@@ -562,7 +564,7 @@ fn BreakGlassScreen() -> Element {
         }
         if can_review {
             div { class: "card",
-                div { class: "card-head", h3 { "Break-glass review queue" } ActStatus { act: rev_act } }
+                div { class: "card-head", h3 { "Reviews" } ActStatus { act: rev_act } }
                 table { class: "table",
                     thead { tr { th { "User" } th { "Patient" } th { "Reason" } th { "Granted" } th { "Actions logged" } th { "Review" } } }
                     tbody {
@@ -613,7 +615,7 @@ fn ChartLookup() -> Element {
     let mut out = use_signal(|| None::<String>);
     rsx! {
         div { class: "card",
-            h3 { "Open patient chart (access-policy check only)" }
+            h3 { "Patient Chart " Info { text: "Access-policy check only — no clinical content yet.".to_string() } }
             div { class: "inline-form",
                 label { "Patient ref " input { value: "{pref}", placeholder: "PT-SYN-0001", oninput: move |e| pref.set(e.value()) } }
                 button { class: "btn", disabled: pref.read().is_empty(), onclick: move |_| { spawn(async move {
@@ -646,7 +648,7 @@ fn OutboxScreen() -> Element {
     let s = &d["status"];
     rsx! {
         div { class: "card",
-            div { class: "card-head", h3 { "Event outbox" } button { class: "btn", onclick: move |_| load(), "Refresh" } }
+            div { class: "card-head", h3 { "Outbox" } button { class: "btn", onclick: move |_| load(), "Refresh" } }
             p {
                 {format!("Pending {} · retrying {} · ", s.int("pending"), s.int("retrying"))}
                 strong { class: if s.int("deadLettered") > 0 { "text-danger" } else { "" }, {format!("failed {}", s.int("deadLettered"))} }

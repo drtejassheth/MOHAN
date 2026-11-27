@@ -12,20 +12,25 @@ pub fn TriagePill(cat: Option<String>) -> Element {
     }
 }
 
+/// A small ⓘ that shows longer help on hover or keyboard focus, keeping screens to short labels.
+#[component]
+pub fn Info(text: String) -> Element {
+    rsx! { span { class: "info", tabindex: "0", role: "note", aria_label: "{text}", "data-tip": "{text}", "i" } }
+}
+
+/// Protocol approval state as a short badge; the source and full meaning are in the hover tip.
 #[component]
 pub fn ContentBadge(status: Option<String>, label: Option<String>) -> Element {
-    let (cls, text) = match status.as_deref().unwrap_or("unknown") {
-        "approved" => ("ok", "Protocol approved"),
-        "in_review" => ("warn", "Protocol pending clinical-governance approval — verify against source before acting"),
-        "not_configured" => ("bad", "No approved protocol configured"),
-        "retired" => ("bad", "Protocol retired — do not use"),
-        _ => ("warn", "Protocol status unknown"),
+    let (cls, short, long) = match status.as_deref().unwrap_or("unknown") {
+        "approved" => ("ok", "Approved", "Protocol approved"),
+        "in_review" => ("warn", "Unapproved", "Protocol pending clinical-governance approval — verify against source before acting"),
+        "not_configured" => ("bad", "Not configured", "No approved protocol configured"),
+        "retired" => ("bad", "Retired", "Protocol retired — do not use"),
+        _ => ("warn", "Unknown", "Protocol status unknown"),
     };
+    let tip = match label { Some(l) => format!("{l}: {long}"), None => long.to_string() };
     rsx! {
-        div { class: "content-badge cb-{cls}", role: "note",
-            if let Some(l) = label { strong { "{l}: " } }
-            "{text}"
-        }
+        span { class: "content-badge cb-{cls}", role: "note", tabindex: "0", aria_label: "{tip}", "data-tip": "{tip}", "{short}" }
     }
 }
 
@@ -51,6 +56,7 @@ pub fn PatientBanner(b: Value) -> Element {
                 if p.flag("provisional") { span { class: "badge badge-warn", title: "Identity not yet verified", "PROVISIONAL ID" } }
                 span { class: "pt-meta", "UHID " strong { class: "code", {p.str_("uhid")} } }
                 span { class: "pt-meta", {format!("{}, {age}", p.str_("sex"))} }
+                if let Some(w) = e.num("weightKg") { span { class: "pt-meta", {format!("{}{} kg", if e.flag("weightIsEstimate") { "~" } else { "" }, w)} } }
                 span { class: "pt-meta", {e.str_("episodeNo")} }
             }
             div { class: "pt-flags",

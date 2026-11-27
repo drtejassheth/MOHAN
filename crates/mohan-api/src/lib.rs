@@ -9,5 +9,5 @@ pub mod modules;
 pub mod platform;
 pub mod seed;
 
-pub use app::build_app;
+pub use app::{build_app, build_app_with};
 pub use db::Db;

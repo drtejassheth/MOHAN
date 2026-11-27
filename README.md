@@ -17,6 +17,13 @@ Administration, Education) × 4 divisions × 4 subdivisions (a–d).
 | `crates/mohan-desktop` | Desktop client (Dioxus): sign-in, command centre, ring navigation, ED board, episode workspace, burns, code runner |
 | `docs/` | Phase 0 blueprint, phase reports, traceability matrix |
 
+## Registering a patient
+
+Press **+ New arrival** (top bar). Enter who the patient is, why they came and the first observations — once.
+On **Register**, MOHAN registers the patient, records triage, places them in the right area, raises the
+medico-legal and identification tasks, and for a cardiac arrest starts the code clock. The form shows what
+will happen before anything is saved. Details: [docs/04-one-step-arrival.md](docs/04-one-step-arrival.md).
+
 ## Quick start on macOS
 
 Double-click **`Open MOHAN.command`** in Finder. It builds the two programs (the first build takes a few
@@ -39,8 +46,15 @@ synthetic data. In a second terminal:
 cargo run --release -p mohan-desktop
 ```
 
-Synthetic dev accounts (e.g. `store.demo`, `nurse.demo`, `hk.demo`, `dr.demo`, `auditor.demo`,
-`admin.demo`, `master.demo`) and their shared dev password are defined in `crates/mohan-api/src/seed.rs`.
+**No password while the app is being built.** The development server (embedded database, listening on this
+computer only) lets the app open straight in as `master.demo` (all access). Click your name in the top bar to
+view MOHAN as any other role — nurse, doctor, front office, auditor… — without a password. Roles,
+permissions and the audit trail work exactly as with a password; sign-ins are recorded as `dev-open`.
+Password-free sign-in is never offered with a real database or on a network address (`MOHAN_OPEN_ACCESS=0`
+turns it off). See [docs/05-password-free-development.md](docs/05-password-free-development.md).
+
+The password sign-in screen is kept for later. The synthetic dev accounts and their shared dev password are
+defined in `crates/mohan-api/src/seed.rs`.
 
 To use a real PostgreSQL server instead:
 
@@ -54,7 +68,7 @@ DATABASE_URL=postgres://mohan:***@db-host:5432/mohan MOHAN_SEED=1 cargo run --re
 cargo test --workspace
 ```
 
-Runs the catalog checks, 28 clinical-rule tests, and 40 end-to-end API scenarios (each against its own
+Runs the catalog checks, the clinical-rule tests, and 44 end-to-end API scenarios (each against its own
 throw-away embedded PostgreSQL). Regenerate the traceability matrix with:
 
 ```bash

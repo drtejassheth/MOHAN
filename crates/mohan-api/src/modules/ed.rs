@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 pub fn routes() -> Router<AppState> {
     Router::new()
         .route("/v1/ed/episodes", post(register))
+        .route("/v1/ed/arrivals", post(arrive))
         .route("/v1/ed/board", get(board))
         .route("/v1/ed/episodes/{id}", get(detail))
         .route("/v1/ed/episodes/{id}/triage", post(triage))
@@ -69,10 +70,8 @@ struct Register {
     mass_casualty: bool,
 }
 
-async fn register(State(st): St, Extension(ctx): Cx, headers: HeaderMap, body: Result<Body_<Register>, ApiError>) -> ApiResult<Response> {
-    require_permission(&st.db, &ctx, "Med1a:episode.register", res("ed_episode")).await?;
-    let key = require_idempotency_key(&headers)?;
-    let mut b = take(body, "Invalid registration")?;
+/// Trim and validate a registration; returns the arrival time to record.
+fn clean_register(b: &mut Register) -> ApiResult<String> {
     b.given_name = trim_opt(&b.given_name);
     b.family_name = trim_opt(&b.family_name);
     b.phone = trim_opt(&b.phone);
@@ -101,23 +100,35 @@ async fn register(State(st): St, Extension(ctx): Cx, headers: HeaderMap, body: R
     if !b.known && (b.given_name.is_some() || b.family_name.is_some()) {
         return Err(ApiError::bad_request("Unknown-patient registration must not carry a name"));
     }
-    let arrival_at = plausible_time(b.arrival_at.as_deref(), "Arrival time")?.unwrap_or_else(now_iso);
-    let req = serde_json::to_value(&b).unwrap();
+    Ok(plausible_time(b.arrival_at.as_deref(), "Arrival time")?.unwrap_or_else(now_iso))
+}
 
-    let mut conn = st.db.conn().await?;
-    let (q, claimed) = begin_idempotent(&mut conn, &ctx, &key, "ed.register", &req).await?;
-    let claim = match claimed {
-        Claimed::Replay { status, body } => return Ok(with_replay(status, body, true)),
-        Claimed::New(c) => c,
-    };
+struct Registered {
+    patient_id: String,
+    episode_id: String,
+    episode_no: String,
+    uhid: String,
+    alias: Option<String>,
+}
+
+/// Facts captured only by the one-step arrival.
+#[derive(Default)]
+struct ArrivalExtras {
+    weight_kg: Option<f64>,
+    weight_is_estimate: bool,
+    mlc_reason: Option<String>,
+}
+
+/// Create the provisional patient, the ED episode and (for medico-legal cases) the Adm1b task.
+async fn insert_registration(q: &Tx<'_>, ctx: &Ctx, b: &Register, arrival_at: &str, x: &ArrivalExtras) -> ApiResult<Registered> {
     let fac = q.one("SELECT code FROM facility WHERE id = $1", &p![&ctx.facility_id]).await?;
     let yy = &arrival_at[2..4];
-    let uhid = format!("{}-{yy}-{:06}", fac.s("code"), next_seq(&q, &ctx.facility_id, "uhid").await?);
+    let uhid = format!("{}-{yy}-{:06}", fac.s("code"), next_seq(q, &ctx.facility_id, "uhid").await?);
     let alias = if b.known {
         None
     } else {
         let who = if b.sex_admin == "unknown" { "person" } else { b.sex_admin.as_str() };
-        Some(format!("Unknown {who} {:04}", next_seq(&q, &ctx.facility_id, "unknown_alias").await?))
+        Some(format!("Unknown {who} {:04}", next_seq(q, &ctx.facility_id, "unknown_alias").await?))
     };
     let patient = q
         .one(
@@ -128,29 +139,264 @@ async fn register(State(st): St, Extension(ctx): Cx, headers: HeaderMap, body: R
                 b.age_years, b.age_is_estimate, b.phone.clone(), &ctx.user.id],
         )
         .await?;
-    let episode_no = format!("ED-{}{}-{:05}", &arrival_at[2..4], &arrival_at[5..7], next_seq(&q, &ctx.facility_id, "ed_episode").await?);
+    let episode_no = format!("ED-{}{}-{:05}", &arrival_at[2..4], &arrival_at[5..7], next_seq(q, &ctx.facility_id, "ed_episode").await?);
     let ep = q
         .one(
-            "INSERT INTO ed_episode (facility_id, patient_id, episode_no, arrival_at, arrival_mode, presentation, complaint, mlc, mass_casualty, created_by)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id",
-            &p![&ctx.facility_id, patient.s("id"), &episode_no, &arrival_at, &b.arrival_mode, &b.presentation, &b.complaint, b.mlc, b.mass_casualty, &ctx.user.id],
+            "INSERT INTO ed_episode (facility_id, patient_id, episode_no, arrival_at, arrival_mode, presentation, complaint, mlc, mass_casualty, created_by,
+               weight_kg, weight_is_estimate, mlc_reason)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id",
+            &p![&ctx.facility_id, patient.s("id"), &episode_no, arrival_at, &b.arrival_mode, &b.presentation, &b.complaint, b.mlc, b.mass_casualty, &ctx.user.id,
+                x.weight_kg, x.weight_is_estimate, x.mlc_reason.clone()],
         )
         .await?;
     let ep_id = ep.s("id");
-    emit(&q, &ctx, Emit {
+    emit(q, ctx, Emit {
         kind: "EdEpisodeOpened", aggregate_type: "ed_episode", aggregate_id: &ep_id, aggregate_version: 1, origin_code: "Med1a", target_code: None,
         payload: json!({ "episodeId": ep_id, "presentation": b.presentation }),
     })
     .await?;
     if b.mlc {
-        open_mlc_task(&q, &ctx, &ep_id, &episode_no).await?;
+        open_mlc_task(q, ctx, &ep_id, &episode_no).await?;
     }
-    append_audit(&q, &Audit::new("ed.register", "success").by(&ctx).resource("ed_episode", &ep_id)
+    append_audit(q, &Audit::new("ed.register", "success").by(ctx).resource("ed_episode", &ep_id)
         .details(json!({ "patientId": patient.s("id"), "known": b.known }))).await?;
-    let body = json!({ "episodeId": ep_id, "episodeNo": episode_no, "patientId": patient.s("id"), "uhid": uhid, "alias": alias });
+    Ok(Registered { patient_id: patient.s("id"), episode_id: ep_id, episode_no, uhid, alias })
+}
+
+async fn register(State(st): St, Extension(ctx): Cx, headers: HeaderMap, body: Result<Body_<Register>, ApiError>) -> ApiResult<Response> {
+    require_permission(&st.db, &ctx, "Med1a:episode.register", res("ed_episode")).await?;
+    let key = require_idempotency_key(&headers)?;
+    let mut b = take(body, "Invalid registration")?;
+    let arrival_at = clean_register(&mut b)?;
+    let req = serde_json::to_value(&b).unwrap();
+
+    let mut conn = st.db.conn().await?;
+    let (q, claimed) = begin_idempotent(&mut conn, &ctx, &key, "ed.register", &req).await?;
+    let claim = match claimed {
+        Claimed::Replay { status, body } => return Ok(with_replay(status, body, true)),
+        Claimed::New(c) => c,
+    };
+    let r = insert_registration(&q, &ctx, &b, &arrival_at, &ArrivalExtras { weight_is_estimate: true, ..Default::default() }).await?;
+    let body = json!({ "episodeId": r.episode_id, "episodeNo": r.episode_no, "patientId": r.patient_id, "uhid": r.uhid, "alias": r.alias });
     finish(&q, &ctx, &claim, 201, &body).await?;
     q.commit().await?;
     Ok(with_replay(201, body, false))
+}
+
+// ---------------- One-step arrival ----------------
+/// Everything known at the door, entered once. The server then registers the patient, records triage,
+/// places them in the right area, raises the cross-ring tasks and (for cardiac arrest) starts the code
+/// clock — all in one transaction, so a half-registered arrival cannot exist.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Arrival {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    given_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    family_name: Option<String>,
+    #[serde(default = "unknown_sex")]
+    sex_admin: String,
+    #[serde(default)]
+    age_years: Option<f64>,
+    #[serde(default = "yes")]
+    age_is_estimate: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    phone: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    arrival_at: Option<String>,
+    #[serde(default = "walk_in")]
+    arrival_mode: String,
+    presentation: String,
+    complaint: String,
+    /// absent = decide from the medico-legal trigger list
+    #[serde(default)]
+    mlc: Option<bool>,
+    #[serde(default)]
+    mass_casualty: bool,
+    #[serde(default)]
+    weight_kg: Option<f64>,
+    #[serde(default = "yes")]
+    weight_is_estimate: bool,
+    #[serde(default)]
+    triage: Option<ArrivalTriage>,
+    /// absent = start the code clock when the presentation is cardiac arrest and the user may run codes
+    #[serde(default)]
+    start_code: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    code_location: Option<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ArrivalTriage {
+    #[serde(default)]
+    vitals: Vitals,
+    #[serde(default)]
+    red_flags: Vec<String>,
+    #[serde(default)]
+    needs_observation: Option<bool>,
+    /// absent = take the protocol's suggestion (cardiac arrest is RED)
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    final_category: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    override_reason: Option<String>,
+}
+
+fn unknown_sex() -> String {
+    "unknown".into()
+}
+fn walk_in() -> String {
+    "walk_in".into()
+}
+
+async fn arrive(State(st): St, Extension(ctx): Cx, headers: HeaderMap, body: Result<Body_<Arrival>, ApiError>) -> ApiResult<Response> {
+    require_permission(&st.db, &ctx, "Med1a:episode.register", res("ed_episode")).await?;
+    let key = require_idempotency_key(&headers)?;
+    let mut a = take(body, "Invalid arrival")?;
+    a.given_name = trim_opt(&a.given_name).filter(|s| !s.is_empty());
+    a.family_name = trim_opt(&a.family_name).filter(|s| !s.is_empty());
+    a.phone = trim_opt(&a.phone).filter(|s| !s.is_empty());
+    a.code_location = trim_opt(&a.code_location).filter(|s| !s.is_empty());
+    let known = a.given_name.is_some();
+    if !known && a.family_name.is_some() {
+        return Err(ApiError::bad_request("A family name needs a given name — leave both blank for an unidentified patient"));
+    }
+    let mlc_hint = mlc_suggestion(&a.presentation, &a.complaint, known);
+    let mlc = a.mlc.unwrap_or(mlc_hint.is_some());
+    let mut reg = Register {
+        known,
+        given_name: a.given_name.clone(),
+        family_name: a.family_name.clone(),
+        sex_admin: a.sex_admin.clone(),
+        age_years: a.age_years,
+        age_is_estimate: a.age_is_estimate,
+        phone: a.phone.clone(),
+        arrival_at: a.arrival_at.clone(),
+        arrival_mode: a.arrival_mode.clone(),
+        presentation: a.presentation.clone(),
+        complaint: a.complaint.clone(),
+        mlc,
+        mass_casualty: a.mass_casualty,
+    };
+    let arrival_at = clean_register(&mut reg)?;
+    let mut errs = vec![];
+    check_num(&mut errs, "weightKg", a.weight_kg, 0.3, 400.0);
+    if let Some(l) = &a.code_location {
+        check_len(&mut errs, "codeLocation", l, 2, 80);
+    }
+    finish_checks("Invalid arrival", errs)?;
+
+    // Triage is recorded only by someone allowed to triage; a registration clerk's arrival stays "waiting".
+    let triage = match a.triage.take() {
+        Some(mut t) => {
+            require_permission(&st.db, &ctx, "Med1a:triage.record", res("ed_triage")).await?;
+            let suggestion = suggest_triage(&TriageInput {
+                presentation: triage_presentation(&reg.presentation).into(),
+                age_years: reg.age_years,
+                vitals: t.vitals.core(),
+                red_flags: t.red_flags.clone(),
+                needs_observation: t.needs_observation,
+            });
+            let fin = t.final_category.take().or(suggestion.suggested.clone()).or((reg.presentation == "cardiac_arrest").then(|| "RED".to_string()));
+            let Some(final_category) = fin else {
+                return Err(ApiError::unprocessable(
+                    "triage_category_required",
+                    "The protocol cannot decide from these observations — choose a triage category, or register without triage",
+                )
+                .with(json!({ "suggestion": suggestion })));
+            };
+            let mut tb = TriageBody {
+                age_years: reg.age_years,
+                vitals: t.vitals,
+                red_flags: t.red_flags,
+                needs_observation: t.needs_observation,
+                final_category,
+                override_reason: t.override_reason,
+                observed_at: None,
+            };
+            clean_triage(&mut tb)?;
+            Some(tb)
+        }
+        None => None,
+    };
+    let start_code = match a.start_code {
+        Some(true) => {
+            require_permission(&st.db, &ctx, "Med1d:code.run", res("code_session")).await?;
+            true
+        }
+        Some(false) => false,
+        None => reg.presentation == "cardiac_arrest" && ctx.has("Med1d:code.run"),
+    };
+
+    let mut req = serde_json::to_value(&reg).unwrap();
+    req["weightKg"] = json!(a.weight_kg);
+    req["triage"] = json!(triage);
+    req["startCode"] = json!(start_code);
+    let mut conn = st.db.conn().await?;
+    let (q, claimed) = begin_idempotent(&mut conn, &ctx, &key, "ed.arrive", &req).await?;
+    let claim = match claimed {
+        Claimed::Replay { status, body } => return Ok(with_replay(status, body, true)),
+        Claimed::New(c) => c,
+    };
+    let mlc_reason = mlc.then(|| mlc_hint.unwrap_or("Marked at registration").to_string());
+    let extras = ArrivalExtras { weight_kg: a.weight_kg, weight_is_estimate: a.weight_is_estimate, mlc_reason: mlc_reason.clone() };
+    let r = insert_registration(&q, &ctx, &reg, &arrival_at, &extras).await?;
+    let label = r.alias.clone().unwrap_or_else(|| [reg.given_name.clone(), reg.family_name.clone()].into_iter().flatten().collect::<Vec<_>>().join(" "));
+    let mut done = vec![format!("Registered {label} · {}", r.uhid)];
+    let subject = Some(("ed_episode", r.episode_id.as_str()));
+
+    // Unidentified patients: the front office is asked to establish identity; nobody has to remember to ask.
+    if !known {
+        insert_task(&q, &ctx, NewTask {
+            origin_code: "Med1a", target_code: "Adm1a", priority: "routine",
+            title: format!("Identify patient & complete registration — {label}, {}", r.episode_no), subject,
+        })
+        .await?;
+        done.push("Front office: identify patient".into());
+    }
+    if mlc {
+        done.push(format!("MLC ({}) → Medical Records", mlc_reason.clone().unwrap_or_default()));
+    }
+
+    let mut triage_out = Value::Null;
+    if let Some(tb) = &triage {
+        let ep = load_episode(&q, &ctx, &r.episode_id, true).await?;
+        let t = apply_triage(&q, &ctx, &ep, tb, &now_iso()).await?;
+        done.push(match &t.suggestion.suggested {
+            Some(s) if *s == tb.final_category => format!("Triage {} — {}", tb.final_category, t.suggestion.reasons.join("; ")),
+            Some(s) => format!("Triage {} (suggested {s})", tb.final_category),
+            None => format!("Triage {}", tb.final_category),
+        });
+        if let Some(area) = triage_area(&tb.final_category) {
+            done.push(format!("Moved to {area} area"));
+        }
+        triage_out = json!({ "id": t.id, "finalCategory": tb.final_category, "suggestion": t.suggestion });
+    }
+
+    let mut code_id = Value::Null;
+    if start_code {
+        let ep = load_episode(&q, &ctx, &r.episode_id, true).await?;
+        let population = arrival_code_population(reg.age_years);
+        let location = a.code_location.clone().unwrap_or_else(|| "ED resuscitation bay".into());
+        let sid = crate::modules::codes::start_session(&q, &ctx, &ep, population, &location, &now_iso()).await?;
+        done.push(format!("Code started ({population}) → resus"));
+        code_id = json!(sid);
+    }
+
+    let ep = load_episode(&q, &ctx, &r.episode_id, false).await?;
+    let body = json!({
+        "episodeId": r.episode_id, "episodeNo": r.episode_no, "patientId": r.patient_id, "uhid": r.uhid, "alias": r.alias,
+        "mlc": mlc, "mlcReason": mlc_reason, "triage": triage_out, "codeId": code_id,
+        "status": ep.s("status"), "area": ep.s("area"), "done": done,
+    });
+    finish(&q, &ctx, &claim, 201, &body).await?;
+    q.commit().await?;
+    Ok(with_replay(201, body, false))
+}
+
+/// The triage rules distinguish only trauma-type and medical-type presentations.
+fn triage_presentation(episode_presentation: &str) -> &'static str {
+    if episode_presentation == "medical" || episode_presentation == "cardiac_arrest" { "medical" } else { "trauma" }
 }
 
 // ---------------- Board ----------------
@@ -199,7 +445,8 @@ async fn detail(State(st): St, Extension(ctx): Cx, Path(id): Path<String>) -> Ap
         async move { q.rows(&sql, &p![id]).await }
     };
     let episode = q1(r#"SELECT e.id, e.episode_no AS "episodeNo", e.arrival_at AS "arrivalAt", e.arrival_mode AS "arrivalMode",
-        e.presentation, e.complaint, e.mlc, e.mass_casualty AS "massCasualty", e.status, e.area, e.triage_category AS "triageCategory",
+        e.presentation, e.complaint, e.mlc, e.mlc_reason AS "mlcReason", e.weight_kg::float AS "weightKg", e.weight_is_estimate AS "weightIsEstimate",
+        e.mass_casualty AS "massCasualty", e.status, e.area, e.triage_category AS "triageCategory",
         e.triaged_at AS "triagedAt", e.assigned_doctor_id AS "assignedDoctorId", d.display_name AS "doctor", e.disposition,
         e.disposition_note AS "dispositionNote", e.disposition_at AS "dispositionAt", e.departed_at AS "departedAt", e.version
       FROM ed_episode e LEFT JOIN app_user d ON d.id = e.assigned_doctor_id WHERE e.id = $1"#.into()).await?;
@@ -306,10 +553,9 @@ fn check_flags(errs: &mut Vec<String>, flags: &[String]) {
     }
 }
 
-async fn triage(State(st): St, Extension(ctx): Cx, Path(id): Path<String>, body: Result<Body_<TriageBody>, ApiError>) -> ApiResult<Response> {
-    require_permission(&st.db, &ctx, "Med1a:triage.record", res_id("ed_episode", &id)).await?;
-    let mut b = take(body, "Invalid triage")?;
-    b.override_reason = trim_opt(&b.override_reason);
+/// Trim and validate a triage body (shared by the triage screen and the one-step arrival).
+fn clean_triage(b: &mut TriageBody) -> ApiResult<()> {
+    b.override_reason = trim_opt(&b.override_reason).filter(|r| !r.is_empty());
     let mut errs = vec![];
     check_num(&mut errs, "ageYears", b.age_years, 0.0, 129.0);
     b.vitals.check(&mut errs);
@@ -326,14 +572,17 @@ async fn triage(State(st): St, Extension(ctx): Cx, Path(id): Path<String>, body:
     if let Some(f) = b.red_flags.iter().find(|f| !TRAUMA_RED_FLAGS.iter().any(|(id, _)| id == f)) {
         return Err(ApiError::bad_request(format!("Unknown red flag {f}")));
     }
-    let observed_at = plausible_time(b.observed_at.as_deref(), "Observation time")?.unwrap_or_else(now_iso);
+    Ok(())
+}
 
-    let mut conn = st.db.conn().await?;
-    let q = conn.begin().await?;
-    let ep = load_episode(&q, &ctx, &id, true).await?;
-    assert_open(&ep)?;
-    let ep_pres = ep.s("presentation");
-    let presentation = if ep_pres == "medical" || ep_pres == "cardiac_arrest" { "medical" } else { "trauma" };
+struct TriageDone {
+    id: String,
+    suggestion: TriageSuggestion,
+}
+
+/// Record a triage assessment against a locked, open episode and move the patient accordingly.
+async fn apply_triage(q: &Tx<'_>, ctx: &Ctx, ep: &Value, b: &TriageBody, observed_at: &str) -> ApiResult<TriageDone> {
+    let presentation = triage_presentation(&ep.s("presentation"));
     let age = b.age_years.or(ep.f("age_estimate_years"));
     let s = suggest_triage(&TriageInput {
         presentation: presentation.into(),
@@ -351,7 +600,7 @@ async fn triage(State(st): St, Extension(ctx): Cx, Path(id): Path<String>, body:
             .with(json!({ "suggestion": s })));
         }
     }
-    let mut inputs = serde_json::to_value(&b).unwrap();
+    let mut inputs = serde_json::to_value(b).unwrap();
     inputs["presentation"] = json!(presentation);
     inputs["ageYears"] = json!(age);
     let ep_id = ep.s("id");
@@ -363,7 +612,7 @@ async fn triage(State(st): St, Extension(ctx): Cx, Path(id): Path<String>, body:
             &[
                 P::from(&ep_id), TRIAGE_PROTOCOL.code.into(), TRIAGE_PROTOCOL.version.into(), P::json(&inputs), P::opt(s.suggested.clone()),
                 (&s.status).into(), P::arr(&s.reasons), P::arr(&s.missing), (&b.final_category).into(), P::opt(b.override_reason.clone()),
-                (&ctx.user.id).into(), (&observed_at).into(),
+                (&ctx.user.id).into(), observed_at.into(),
             ],
         )
         .await?;
@@ -381,7 +630,7 @@ async fn triage(State(st): St, Extension(ctx): Cx, Path(id): Path<String>, body:
     }
     q.exec(
         "UPDATE ed_episode SET triage_category = $2, triaged_at = COALESCE(triaged_at, $3), status = $4, area = $5, version = version + 1 WHERE id = $1",
-        &p![&ep_id, &b.final_category, &observed_at, &status, &area],
+        &p![&ep_id, &b.final_category, observed_at, &status, &area],
     )
     .await?;
     for (field, from, to) in &changes {
@@ -392,17 +641,31 @@ async fn triage(State(st): St, Extension(ctx): Cx, Path(id): Path<String>, body:
         .await?;
     }
     if let Some(prev) = ep.os("triage_category").filter(|c| *c != b.final_category) {
-        emit(&q, &ctx, Emit {
+        emit(q, ctx, Emit {
             kind: "TriageCategoryChanged", aggregate_type: "ed_episode", aggregate_id: &ep_id, aggregate_version: ep.i("version") + 1,
             origin_code: "Med1a", target_code: None, payload: json!({ "from": prev, "to": b.final_category }),
         })
         .await?;
     }
-    append_audit(&q, &Audit::new("ed.triage", "success").by(&ctx).resource("ed_episode", &ep_id).reason(b.override_reason.clone())
+    append_audit(q, &Audit::new("ed.triage", "success").by(ctx).resource("ed_episode", &ep_id).reason(b.override_reason.clone())
         .details(json!({ "suggested": s.suggested, "final": b.final_category }))).await?;
+    Ok(TriageDone { id: t.s("id"), suggestion: s })
+}
+
+async fn triage(State(st): St, Extension(ctx): Cx, Path(id): Path<String>, body: Result<Body_<TriageBody>, ApiError>) -> ApiResult<Response> {
+    require_permission(&st.db, &ctx, "Med1a:triage.record", res_id("ed_episode", &id)).await?;
+    let mut b = take(body, "Invalid triage")?;
+    clean_triage(&mut b)?;
+    let observed_at = plausible_time(b.observed_at.as_deref(), "Observation time")?.unwrap_or_else(now_iso);
+
+    let mut conn = st.db.conn().await?;
+    let q = conn.begin().await?;
+    let ep = load_episode(&q, &ctx, &id, true).await?;
+    assert_open(&ep)?;
+    let t = apply_triage(&q, &ctx, &ep, &b, &observed_at).await?;
     let cs = content_status(&q, TRIAGE_PROTOCOL.code, TRIAGE_PROTOCOL.version).await?;
     q.commit().await?;
-    Ok(created(json!({ "id": t.s("id"), "suggestion": s, "finalCategory": b.final_category, "contentStatus": cs })))
+    Ok(created(json!({ "id": t.id, "suggestion": t.suggestion, "finalCategory": b.final_category, "contentStatus": cs })))
 }
 
 #[derive(Deserialize)]

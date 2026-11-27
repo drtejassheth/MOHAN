@@ -6,7 +6,7 @@ use axum::body::Body;
 use axum::http::Request;
 use http_body_util::BodyExt;
 use mohan_api::platform::outbox::{Consumer, OutboxRelay};
-use mohan_api::{Db, build_app, migrate::migrate, modules::tasks::task_notifier, seed::{DEV_PASSWORD, seed_all}};
+use mohan_api::{Db, build_app, build_app_with, migrate::migrate, modules::tasks::task_notifier, seed::{DEV_PASSWORD, seed_all}};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -47,6 +47,13 @@ impl Env {
         consumers.extend(extra);
         let relay = Arc::new(OutboxRelay::with_options(db.clone(), consumers, 3, 50, 0));
         Env { app: build_app(db.clone()), db, relay }
+    }
+
+    /// Same environment, with password-free development sign-in switched on.
+    pub async fn new_open() -> Env {
+        let mut env = Env::new(vec![]).await;
+        env.app = build_app_with(env.db.clone(), true);
+        env
     }
 
     pub async fn call(&self, token: Option<&str>, method: &str, url: &str, body: Option<Value>, headers: &[(&str, String)]) -> Res {

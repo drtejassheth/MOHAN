@@ -87,17 +87,27 @@ pub async fn login(db: &Db, input: &LoginInput, correlation_id: &str) -> ApiResu
         .await?;
         return fail("bad_password", Some(uid), Some(org), Some(fid), 401).await;
     }
-    let has_role = db
-        .opt(
-            "SELECT 1 AS ok FROM user_role WHERE user_id = $1 AND facility_id = $2 AND valid_from <= now() AND (valid_to IS NULL OR valid_to > now())",
-            &p![&uid, &fid],
-        )
-        .await?
-        .is_some();
-    if !has_role {
+    if !has_role_at(db, &uid, &fid).await? {
         return fail("no_role_at_facility", Some(uid), Some(org), Some(fid), 403).await;
     }
+    open_session(db, &fac, &user, input.client.clone(), correlation_id, IDENTITY_PROVIDER).await
+}
 
+async fn has_role_at(db: &Db, user_id: &str, facility_id: &str) -> ApiResult<bool> {
+    Ok(db
+        .opt(
+            "SELECT 1 AS ok FROM user_role WHERE user_id = $1 AND facility_id = $2 AND valid_from <= now() AND (valid_to IS NULL OR valid_to > now())",
+            &p![user_id, facility_id],
+        )
+        .await?
+        .is_some())
+}
+
+/// Create a session for an already-identified user and audit the sign-in with how they were identified.
+async fn open_session(
+    db: &Db, fac: &serde_json::Value, user: &serde_json::Value, client: Option<String>, correlation_id: &str, provider: &'static str,
+) -> ApiResult<LoginResult> {
+    let (org, fid, uid) = (fac.s("org_id"), fac.s("id"), user.s("id"));
     let token = new_token();
     let expires_at = iso_ms(chrono::Utc::now() + chrono::Duration::minutes(SESSION_ABSOLUTE_MINUTES));
     let mut c = db.conn().await?;
@@ -106,7 +116,7 @@ pub async fn login(db: &Db, input: &LoginInput, correlation_id: &str) -> ApiResu
     let s = q
         .one(
             "INSERT INTO session (token_hash, user_id, facility_id, client, expires_at) VALUES ($1,$2,$3,$4,$5) RETURNING id",
-            &p![sha256(&token), &uid, &fid, input.client.clone(), expires_at.as_str()],
+            &p![sha256(&token), &uid, &fid, client, expires_at.as_str()],
         )
         .await?;
     let a = Audit {
@@ -118,7 +128,7 @@ pub async fn login(db: &Db, input: &LoginInput, correlation_id: &str) -> ApiResu
         actor_type: Some("user".into()),
         actor_id: Some(uid.clone()),
         session_id: Some(s.s("id")),
-        details: Some(json!({ "identityProvider": IDENTITY_PROVIDER })),
+        details: Some(json!({ "identityProvider": provider })),
         ..Default::default()
     };
     append_audit(&q, &a).await?;
@@ -126,10 +136,45 @@ pub async fn login(db: &Db, input: &LoginInput, correlation_id: &str) -> ApiResu
     Ok(LoginResult {
         token,
         expires_at,
-        identity_provider: IDENTITY_PROVIDER,
+        identity_provider: provider,
         user: UserRef { id: uid, username: user.s("username"), display_name: user.s("display_name") },
         facility: json!({ "code": fac.s("code"), "name": fac.s("name") }),
     })
+}
+
+/// Identity provider recorded for password-free development sign-ins.
+pub const OPEN_ACCESS_PROVIDER: &str = "dev-open";
+
+/// DEVELOPMENT ONLY — sign in as a named user without a password. The server enables this only for the
+/// local development server (see `main.rs`); everything after sign-in — roles, permissions, audit — is
+/// unchanged, and the audit trail records these sessions as `dev-open`.
+pub async fn open_login(db: &Db, username: &str, facility_code: &str, client: Option<String>, correlation_id: &str) -> ApiResult<LoginResult> {
+    let denied = || ApiError::new(401, "invalid_credentials", "Unknown user or facility");
+    let fac = db.opt("SELECT id, org_id, code, name FROM facility WHERE code = $1", &p![facility_code]).await?.ok_or_else(denied)?;
+    let user = db
+        .opt(
+            "SELECT id, username, display_name, status FROM app_user WHERE org_id = $1 AND lower(username) = lower($2)",
+            &p![fac.s("org_id"), username],
+        )
+        .await?
+        .filter(|u| u.s("status") == "active")
+        .ok_or_else(denied)?;
+    if !has_role_at(db, &user.s("id"), &fac.s("id")).await? {
+        return Err(ApiError::new(403, "no_facility_access", "You have no role at this facility"));
+    }
+    open_session(db, &fac, &user, client, correlation_id, OPEN_ACCESS_PROVIDER).await
+}
+
+/// People who can be chosen on the password-free sign-in, with their roles at the facility.
+pub async fn open_users(db: &Db, facility_code: &str) -> ApiResult<Vec<serde_json::Value>> {
+    db.rows(
+        r#"SELECT u.username, u.display_name AS "displayName", array_agg(DISTINCT r.name ORDER BY r.name) AS roles
+             FROM app_user u JOIN user_role ur ON ur.user_id = u.id JOIN facility f ON f.id = ur.facility_id JOIN role r ON r.code = ur.role_code
+            WHERE f.code = $1 AND u.status = 'active' AND ur.valid_from <= now() AND (ur.valid_to IS NULL OR ur.valid_to > now())
+            GROUP BY u.username, u.display_name ORDER BY u.display_name"#,
+        &p![facility_code],
+    )
+    .await
 }
 
 /// Resolve a bearer token into a request context, enforcing absolute and idle expiry.

@@ -106,6 +106,52 @@ async fn list(State(st): St, Extension(ctx): Cx) -> ApiResult<Response> {
     Ok(ok(json!({ "codes": rows })))
 }
 
+/// Start a code for a locked, open episode: creates the session, moves the patient to resuscitation and
+/// records the event. Used by the code panel and by the one-step arrival (cardiac arrest).
+pub(crate) async fn start_session(q: &Tx<'_>, ctx: &Ctx, ep: &Value, population: &str, location: &str, started_iso: &str) -> ApiResult<String> {
+    let (pc, pv) = if population == "adult" { (ARREST_PROTOCOL.code, ARREST_PROTOCOL.version) } else { PAEDS_PROTOCOL };
+    let ep_id = ep.s("id");
+    // "One active code per patient" is a unique index; its violation becomes a clear conflict.
+    let s = match q
+        .one(
+            "INSERT INTO code_session (facility_id, patient_id, episode_id, population, location, started_at, started_by, scribe_id, protocol_code, protocol_version)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9) RETURNING id",
+            &p![&ctx.facility_id, ep.s("patient_id"), &ep_id, population, location, started_iso, &ctx.user.id, pc, pv],
+        )
+        .await
+    {
+        Ok(s) => s,
+        Err(e) if e.is_unique_violation() => {
+            return Err(ApiError::conflict("code_already_active", "A code is already active for this patient — join it instead"));
+        }
+        Err(e) => return Err(e),
+    };
+    let sid = s.s("id");
+    let (status, area) = (ep.s("status"), ep.s("area"));
+    if status == "waiting" || status == "triaged" {
+        q.exec("UPDATE ed_episode SET status = 'in_treatment', area = 'resus', version = version + 1 WHERE id = $1", &p![&ep_id]).await?;
+        q.exec(
+            "INSERT INTO ed_movement (episode_id, field, from_value, to_value, reason, actor_id) VALUES ($1,$2,$3,$4,$5,$6), ($1,$7,$8,$9,$5,$6)",
+            &p![&ep_id, "status", &status, "in_treatment", "Code started", &ctx.user.id, "area", &area, "resus"],
+        )
+        .await?;
+    } else if area != "resus" {
+        q.exec("UPDATE ed_episode SET area = 'resus', version = version + 1 WHERE id = $1", &p![&ep_id]).await?;
+        q.exec(
+            "INSERT INTO ed_movement (episode_id, field, from_value, to_value, reason, actor_id) VALUES ($1,$2,$3,$4,$5,$6)",
+            &p![&ep_id, "area", &area, "resus", "Code started", &ctx.user.id],
+        )
+        .await?;
+    }
+    emit(q, ctx, Emit {
+        kind: "CodeStarted", aggregate_type: "code_session", aggregate_id: &sid, aggregate_version: 1, origin_code: "Med1d",
+        target_code: None, payload: json!({ "codeId": sid, "population": population }),
+    })
+    .await?;
+    append_audit(q, &Audit::new("code.start", "success").by(ctx).resource("code_session", &sid).details(json!({ "episodeId": ep_id }))).await?;
+    Ok(sid)
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Start {
@@ -142,46 +188,7 @@ async fn start(State(st): St, Extension(ctx): Cx, body: Result<Body_<Start>, Api
     if ep.s("status") == "departed" {
         return Err(ApiError::conflict("episode_closed", "Episode has ended"));
     }
-    let (pc, pv) = if b.population == "adult" { (ARREST_PROTOCOL.code, ARREST_PROTOCOL.version) } else { PAEDS_PROTOCOL };
-    let ep_id = ep.s("id");
-    // "One active code per patient" is a unique index; its violation becomes a clear conflict.
-    let s = match q
-        .one(
-            "INSERT INTO code_session (facility_id, patient_id, episode_id, population, location, started_at, started_by, scribe_id, protocol_code, protocol_version)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$7,$8,$9) RETURNING id",
-            &p![&ctx.facility_id, ep.s("patient_id"), &ep_id, &b.population, &b.location, &started_iso, &ctx.user.id, pc, pv],
-        )
-        .await
-    {
-        Ok(s) => s,
-        Err(e) if e.is_unique_violation() => {
-            return Err(ApiError::conflict("code_already_active", "A code is already active for this patient — join it instead"));
-        }
-        Err(e) => return Err(e),
-    };
-    let sid = s.s("id");
-    let (status, area) = (ep.s("status"), ep.s("area"));
-    if status == "waiting" || status == "triaged" {
-        q.exec("UPDATE ed_episode SET status = 'in_treatment', area = 'resus', version = version + 1 WHERE id = $1", &p![&ep_id]).await?;
-        q.exec(
-            "INSERT INTO ed_movement (episode_id, field, from_value, to_value, reason, actor_id) VALUES ($1,$2,$3,$4,$5,$6), ($1,$7,$8,$9,$5,$6)",
-            &p![&ep_id, "status", &status, "in_treatment", "Code started", &ctx.user.id, "area", &area, "resus"],
-        )
-        .await?;
-    } else if area != "resus" {
-        q.exec("UPDATE ed_episode SET area = 'resus', version = version + 1 WHERE id = $1", &p![&ep_id]).await?;
-        q.exec(
-            "INSERT INTO ed_movement (episode_id, field, from_value, to_value, reason, actor_id) VALUES ($1,$2,$3,$4,$5,$6)",
-            &p![&ep_id, "area", &area, "resus", "Code started", &ctx.user.id],
-        )
-        .await?;
-    }
-    emit(&q, &ctx, Emit {
-        kind: "CodeStarted", aggregate_type: "code_session", aggregate_id: &sid, aggregate_version: 1, origin_code: "Med1d",
-        target_code: None, payload: json!({ "codeId": sid, "population": b.population }),
-    })
-    .await?;
-    append_audit(&q, &Audit::new("code.start", "success").by(&ctx).resource("code_session", &sid).details(json!({ "episodeId": ep_id }))).await?;
+    let sid = start_session(&q, &ctx, &ep, &b.population, &b.location, &started_iso).await?;
     q.commit().await?;
     Ok(created(json!({ "id": sid, "startedAt": started_iso })))
 }

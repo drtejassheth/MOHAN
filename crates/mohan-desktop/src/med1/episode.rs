@@ -1,6 +1,7 @@
 //! ED episode workspace: triage, ABCDE, trauma & MTP, burns, code, flow & disposition.
 use crate::api::{self, J, fmt_time, from_local_input, human, short_time, to_local_input};
 use crate::app::{Ctx, Route};
+use crate::med1::arrival::{ArrivalSummary, GENERAL_FLAGS, care_steps};
 use crate::med1::burns::BurnsPanel;
 use crate::med1::common::*;
 use dioxus::prelude::*;
@@ -53,12 +54,14 @@ pub fn EpisodeView(id: String) -> Element {
     let Some(b) = bundle() else { return rsx! { p { class: "muted", "Loading…" } } };
     let closed = b["episode"].str_("status") == "departed";
     let cur = tab().unwrap_or(Tab::Triage);
-    let tabs = [(Tab::Triage, "Triage"), (Tab::Abcde, "ABCDE"), (Tab::Trauma, "Trauma"), (Tab::Burns, "Burns"), (Tab::Code, "Code / ACLS"), (Tab::Flow, "Flow & disposition")];
+    let tabs = [(Tab::Triage, "Triage"), (Tab::Abcde, "ABCDE"), (Tab::Trauma, "Trauma"), (Tab::Burns, "Burns"), (Tab::Code, "Code"), (Tab::Flow, "Disposition")];
     let reload = move |_| load();
     rsx! {
         section {
-            button { class: "link small", onclick: move |_| ctx.go(Route::Sub("Med1a".into())), "← ED board" }
+            button { class: "link small", onclick: move |_| ctx.go(Route::Sub("Med1a".into())), "← Board" }
             PatientBanner { b: b.clone() }
+            ArrivalSummary { episode_id: b["episode"].str_("id") }
+            if !closed { NextSteps { b: b.clone(), ontab: move |t: &'static str| tab.set(Some(tab_of(t))), reload } }
             if closed { p { class: "alert alert-info", {format!("Episode ended {} — read-only.", fmt_time(b["episode"].ostr("departedAt").as_deref()))} } }
             div { class: "tabs", role: "tablist",
                 for (t, label) in tabs {
@@ -77,9 +80,76 @@ pub fn EpisodeView(id: String) -> Element {
     }
 }
 
-// ---------------- Triage ----------------
-const GENERAL_FLAGS: &[&str] = &["compromised_airway", "laboured_breathing", "deteriorating_in_yellow"];
+fn tab_of(name: &str) -> Tab {
+    match name {
+        "abcde" => Tab::Abcde,
+        "trauma" => Tab::Trauma,
+        "burns" => Tab::Burns,
+        "code" => Tab::Code,
+        "flow" => Tab::Flow,
+        _ => Tab::Triage,
+    }
+}
 
+// ---------------- Care pathway ----------------
+/// The pathway strip: what is done, what is next, and a one-click "take this patient" for doctors.
+#[component]
+fn NextSteps(b: Value, ontab: EventHandler<&'static str>, reload: EventHandler<()>) -> Element {
+    let ctx = use_context::<Ctx>();
+    let act = use_act();
+    let steps = care_steps(&b);
+    let next = steps.iter().position(|s| !s.done);
+    let e = b["episode"].clone();
+    let me_id = ctx.me.read().as_ref().map(|m| m["user"].str_("id")).unwrap_or_default();
+    let status = e.str_("status");
+    let untreated = status == "waiting" || status == "triaged";
+    let mine = e.ostr("assignedDoctorId").as_deref() == Some(me_id.as_str());
+    // Treatment can start in the same click once the patient is triaged (or is a cardiac arrest).
+    let can_start = untreated && (!e["triageCategory"].is_null() || e.str_("presentation") == "cardiac_arrest");
+    let can_take = ctx.has("Med1a:disposition.record") && ctx.has("Med1a:episode.update") && !me_id.is_empty() && (!mine || can_start)
+        && status != "disposition_decided";
+    let (id, version) = (e.str_("id"), e.int("version"));
+    let take = move |_| {
+        let mut body = json!({ "expectedVersion": version });
+        if !mine {
+            body["assignedDoctorId"] = json!(me_id.clone());
+        }
+        if can_start {
+            body["toTreatment"] = json!(true);
+        }
+        let id = id.clone();
+        spawn(async move {
+            let msg = if can_start { "Treating" } else { "Taken" };
+            if act.run(Some(msg), api::post(&format!("/v1/ed/episodes/{id}/move"), body)).await.is_some() {
+                reload.call(());
+            }
+        });
+    };
+    rsx! {
+        div { class: "pathway", aria_label: "Care pathway",
+            for (i, s) in steps.iter().enumerate() {
+                {
+                    let tab = s.tab;
+                    let cls = if s.done { "path-step done" } else if Some(i) == next { "path-step next" } else { "path-step" };
+                    rsx! {
+                        button { key: "{i}", class: cls, title: if s.done { "Done" } else { "Open" }, onclick: move |_| ontab.call(tab),
+                            span { class: "path-mark", aria_hidden: "true", if s.done { "✓" } else { {(i + 1).to_string()} } }
+                            
+                            "{s.label}"
+                        }
+                    }
+                }
+            }
+            if can_take {
+                button { class: "btn btn-primary btn-sm", disabled: act.busy(), onclick: take,
+                    if can_start { if mine { "Treat" } else { "Take & Treat" } } else { "Take" } }
+            }
+            ActStatus { act }
+        }
+    }
+}
+
+// ---------------- Triage ----------------
 #[component]
 fn TriagePanel(b: Value, reload: EventHandler<()>) -> Element {
     let ctx = use_context::<Ctx>();
@@ -146,8 +216,8 @@ fn TriagePanel(b: Value, reload: EventHandler<()>) -> Element {
     rsx! {
         div { class: "two-col wide-left",
             div { class: "card",
-                h3 { "Triage assessment" }
-                ContentBadge { status: status_of(&b, "triage.ed-instability", "1.0.0"), label: "ED triage (STG Trauma pp. 6–7)".to_string() }
+                h3 { "Triage" }
+                ContentBadge { status: status_of(&b, "triage.ed-instability", "1.0.0"), label: "ED triage (STG Trauma pp. 6–7). Target: RED immediate · YELLOW within 30 min · GREEN within 60 min. Triage and stabilisation never wait for payment".to_string() }
                 if can {
                     div { class: "vitals",
                         NumField { label: "SpO₂", unit: "%".to_string(), value: spo2(), onchange: move |x| spo2.set(x), min: 0.0, max: 100.0 }
@@ -158,7 +228,7 @@ fn TriagePanel(b: Value, reload: EventHandler<()>) -> Element {
                         NumField { label: "Temp", unit: "°C".to_string(), value: temp(), onchange: move |x| temp.set(x) }
                     }
                     fieldset {
-                        legend { if presentation == "trauma" { "Red criteria (trauma)" } else { "Airway / breathing red criteria" } }
+                        legend { "Red Flags" }
                         div { class: "flag-grid",
                             for (fid, label) in flag_list {
                                 label { key: "{fid}", class: "check",
@@ -171,23 +241,23 @@ fn TriagePanel(b: Value, reload: EventHandler<()>) -> Element {
                     }
                     if presentation == "trauma" {
                         div { class: "seg", role: "radiogroup", aria_label: "Needs investigation or observation",
-                            span { class: "small strong", "Stable ABCD — needs investigation/observation?" }
-                            for (val, l) in [(Some(true), "Yes"), (Some(false), "No (minor injury)"), (None, "Not stated")] {
+                            span { class: "small strong", title: "Stable ABCD — does the patient need investigation or observation?", "Observation?" }
+                            for (val, l) in [(Some(true), "Yes"), (Some(false), "No"), (None, "Unsure")] {
                                 button { key: "{l}", r#type: "button", class: if obs() == val { "on" } else { "" }, onclick: move |_| obs.set(val), "{l}" }
                             }
                         }
                     }
                     div { class: format!("suggest suggest-{}", sug.clone().unwrap_or_else(|| "none".into()).to_lowercase()),
-                        div { strong { "Protocol suggestion: " }
+                        div { strong { "Suggested: " }
                             if let Some(s) = sug.clone() { TriagePill { cat: Some(s) } } else {
-                                em { if preview.status == "incomplete" { "Incomplete — assessor decides" } else { "Clinical assessment required" } }
+                                em { title: if preview.status == "incomplete" { "Incomplete — assessor decides" } else { "Clinical assessment required" }, "You decide" }
                             }
                         }
                         ul { for r in preview.reasons.iter() { li { key: "{r}", "{r}" } } }
-                        if !preview.missing.is_empty() { p { class: "small", strong { "Missing (not assumed normal): " } {preview.missing.join(", ")} } }
+                        if !preview.missing.is_empty() { p { class: "small", title: "Missing observations are not assumed normal", strong { "Missing: " } {preview.missing.join(", ")} } }
                     }
                     div { class: "seg", role: "radiogroup", aria_label: "Final triage category",
-                        span { class: "small strong", "Final category:" }
+                        span { class: "small strong", "Final:" }
                         for c in ["RED", "YELLOW", "GREEN"] {
                             button { key: "{c}", r#type: "button", class: format!("tri-btn tri-{} {}", c.to_lowercase(), if fc.as_deref() == Some(c) { "on" } else { "" }),
                                 onclick: move |_| final_cat.set(Some(c.to_string())), "{c}" }
@@ -195,22 +265,21 @@ fn TriagePanel(b: Value, reload: EventHandler<()>) -> Element {
                     }
                     if overriding || (sug.is_none() && fc.is_some()) {
                         label { class: "grow",
-                            {if overriding { format!("Reason for assigning {} instead of {} (required)", fc.clone().unwrap_or_default(), sug.clone().unwrap_or_default()) } else { "Clinical rationale (recommended)".to_string() }}
+                            {if overriding { format!("Reason for {} (required)", fc.clone().unwrap_or_default()) } else { "Reason".to_string() }}
                             input { value: "{reason}", oninput: move |e| reason.set(e.value()) }
                         }
                     }
                     div { class: "actions",
-                        button { class: "btn btn-primary", disabled: act.busy() || fc.is_none() || (overriding && reason.read().trim().chars().count() < 5), onclick: submit, "Record triage" }
+                        button { class: "btn btn-primary", disabled: act.busy() || fc.is_none() || (overriding && reason.read().trim().chars().count() < 5), onclick: submit, "Save" }
                         ActStatus { act }
                     }
-                    p { class: "small muted", "Target: RED immediate · YELLOW within 30 min · GREEN within 60 min. Triage and stabilisation never wait for payment." }
                 } else {
-                    p { class: "muted", if ep.str_("status") == "departed" { "Episode closed." } else { "Your role cannot record triage." } }
+                    p { class: "muted", if ep.str_("status") == "departed" { "Closed" } else { "View only" } }
                 }
             }
             div { class: "card",
-                h3 { "Triage history" }
-                if b.arr("triage").is_empty() { p { class: "muted", "Not yet triaged." } }
+                h3 { "History" }
+                if b.arr("triage").is_empty() { p { class: "muted", "None" } }
                 for t in b.arr("triage") {
                     {
                         let vit = t["inputs"]["vitals"].as_object().map(|o| o.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(" · ")).filter(|s| !s.is_empty()).unwrap_or_else(|| "no vitals".into());
@@ -218,8 +287,8 @@ fn TriagePanel(b: Value, reload: EventHandler<()>) -> Element {
                             div { key: "{t.str_(\"id\")}", class: "hist",
                                 div { TriagePill { cat: t.ostr("finalCategory") } " " span { class: "small", {format!("{} · {}", short_time(t.ostr("observedAt").as_deref()), t.str_("assessedBy"))} } }
                                 div { class: "small",
-                                    {format!("Suggested: {} ({})", t.ostr("suggested").unwrap_or_else(|| "—".into()), human(&t.str_("suggestionStatus")))}
-                                    if let Some(o) = t.ostr("overrideReason") { " · " strong { "Override:" } " {o}" }
+                                    {format!("Suggested {}", t.ostr("suggested").unwrap_or_else(|| "—".into()))}
+                                    if let Some(o) = t.ostr("overrideReason") { " · " strong { "Reason:" } " {o}" }
                                 }
                                 div { class: "small muted", "{vit}" }
                             }
@@ -265,7 +334,7 @@ pub fn ChecklistPanel(b: Value, codes: Vec<String>, reload: EventHandler<()>) ->
                                                     }
                                                     if can {
                                                         div { class: "ck-actions",
-                                                            for (st, label) in [("done", "✓ Done"), ("not_applicable", "N/A"), ("not_done", "Not done")] {
+                                                            for (st, label) in [("done", "✓ Done"), ("not_applicable", "N/A"), ("not_done", "✕ No")] {
                                                                 {
                                                                     let (eid, cc, item) = (ep_id.clone(), def.code, i.id);
                                                                     let on = cur_state.as_deref() == Some(st);
@@ -310,7 +379,10 @@ fn TraumaPanel(b: Value, reload: EventHandler<()>) -> Element {
     let ep = b["episode"].clone();
     let last = b.arr("trauma").first().cloned();
     let l = last.clone().unwrap_or_default();
-    let mut mechanism = use_signal(|| l.str_("mechanism"));
+    // Entered once at arrival: the reason for coming is the mechanism, and the triage pulse feeds the shock class.
+    let from_arrival = last.is_none() && ep.str_("presentation") == "trauma";
+    let arrival_hr = b.arr("triage").first().and_then(|t| t["inputs"]["vitals"].num("hr"));
+    let mut mechanism = use_signal(|| if from_arrival { ep.str_("complaint") } else { l.str_("mechanism") });
     let mut injury_at = use_signal(|| to_local_input(l.ostr("injuryAt").as_deref()));
     let mut place = use_signal(|| l.str_("injuryPlace"));
     let mut occupational = use_signal(|| l.flag("occupational"));
@@ -320,7 +392,7 @@ fn TraumaPanel(b: Value, reload: EventHandler<()>) -> Element {
     let mut under4 = use_signal(|| false);
     let mut loss = use_signal(|| None::<f64>);
     let mut bd = use_signal(|| None::<f64>);
-    let mut hrv = use_signal(|| None::<f64>);
+    let mut hrv = use_signal(|| arrival_hr);
     let mut response = use_signal(String::new);
     let mut pathways = use_signal(|| l.arr("pathways").iter().filter_map(|x| x.as_str().map(String::from)).collect::<Vec<_>>());
     let mut notes = use_signal(String::new);
@@ -365,14 +437,15 @@ fn TraumaPanel(b: Value, reload: EventHandler<()>) -> Element {
     rsx! {
         div { class: if active_mtp.is_some() { "card mtp-card mtp-on" } else { "card mtp-card" },
             div { class: "card-head",
-                h3 { "Massive transfusion protocol "
-                    if let Some(a) = &active_mtp { span { class: "badge badge-bad blink", {format!("ACTIVE since {}", short_time(a.ostr("activatedAt").as_deref()))} } } else { span { class: "badge", "not active" } }
+                h3 { "MTP "
+                    if let Some(a) = &active_mtp { span { class: "badge badge-bad blink", {format!("ACTIVE since {}", short_time(a.ostr("activatedAt").as_deref()))} } } else { span { class: "badge", "Off" } }
+                    " " Info { text: "Massive transfusion protocol. STG: initiate for class III/IV shock; if crossmatched blood unavailable, O-neg PRBCs for females of reproductive age, O-pos for others, AB plasma. ATLS 11: balanced 1:1:1 transfusion, minimise crystalloid. Activation creates the request; it does not mean blood has been issued.".to_string() }
                 }
                 ActStatus { act: mtp_act }
             }
             if ctx.has("Med1b:mtp.activate") && open {
                 div { class: "inline-form",
-                    label { class: "grow", if active_mtp.is_some() { "Deactivation reason " } else { "Activation reason " }
+                    label { class: "grow", "Reason "
                         input { value: "{mtp_reason}", placeholder: if active_mtp.is_some() { "e.g. haemorrhage controlled" } else { "e.g. class III shock, transient responder" }, oninput: move |x| mtp_reason.set(x.value()) } }
                     if active_mtp.is_some() {
                         button { class: "btn", disabled: mtp_reason.read().trim().chars().count() < 5, onclick: move |_| { let id = id2.clone(); spawn(async move {
@@ -386,13 +459,17 @@ fn TraumaPanel(b: Value, reload: EventHandler<()>) -> Element {
                             }); } }
                     }
                 }
-            } else { p { class: "small muted", "MTP activation requires doctor privileges." } }
-            p { class: "small muted", "STG: initiate for class III/IV shock; if crossmatched blood unavailable, O-neg PRBCs for females of reproductive age, O-pos for others, AB plasma. ATLS 11: balanced 1:1:1 transfusion, minimise crystalloid. Activation creates the request; it does not mean blood has been issued." }
+            } else { p { class: "small muted", title: "MTP activation requires doctor privileges", "Doctor only" } }
         }
         div { class: "two-col wide-left",
             div { class: "card",
-                h3 { "Trauma assessment" }
-                ContentBadge { status: status_of(&b, "calc.hemorrhagic-shock-class", "1.0.0"), label: "Shock class / GCS (STG Trauma pp. 22–24, 34)".to_string() }
+                div { class: "card-head",
+                    h3 { "Assessment" }
+                    ContentBadge { status: status_of(&b, "calc.hemorrhagic-shock-class", "1.0.0"), label: "Shock class / GCS (STG Trauma pp. 22–24, 34)".to_string() }
+                }
+                if can && (from_arrival || arrival_hr.is_some()) {
+                    p { class: "small muted", title: "Mechanism and pulse are carried over from arrival — correct them if they have changed", "From arrival" }
+                }
                 if can {
                     div { class: "inline-form",
                         label { class: "grow", "Mechanism " input { value: "{mechanism}", placeholder: "e.g. RTA — two-wheeler vs truck", oninput: move |x| mechanism.set(x.value()) } }
@@ -401,9 +478,9 @@ fn TraumaPanel(b: Value, reload: EventHandler<()>) -> Element {
                         label { class: "check", input { r#type: "checkbox", checked: occupational(), onchange: move |x| occupational.set(x.checked()) } " Occupational injury" }
                     }
                     fieldset {
-                        legend { "Glasgow Coma Scale "
-                            if let Some(g) = &gc { strong { {format!("— {}{}", g.text, g.severity.as_ref().map(|s| format!(" ({s})")).unwrap_or_default())} } } else { em { "— not assessed (no default is assumed)" } }
-                            if let Some(lt) = &last { span { class: "small muted", {format!(" · pre-filled from {} — re-assess", short_time(lt.ostr("recordedAt").as_deref()))} } }
+                        legend { "GCS "
+                            if let Some(g) = &gc { strong { {format!("— {}{}", g.text, g.severity.as_ref().map(|s| format!(" ({s})")).unwrap_or_default())} } } else { em { title: "Not assessed — no default is assumed", "— not assessed" } }
+                            if let Some(lt) = &last { span { class: "small muted", title: "Pre-filled from the last assessment — re-assess", {format!(" · from {}", short_time(lt.ostr("recordedAt").as_deref()))} } }
                         }
                         div { class: "inline-form",
                             label { "Eye " select { value: "{e}", onchange: move |x| e.set(x.value()), option { value: "", "— select —" } for (n, lbl) in GCS_EYE.iter() { option { key: "{n}", value: "{n}", "{n} {lbl}" } } option { value: "NT", "NT non-testable" } } }
@@ -413,7 +490,7 @@ fn TraumaPanel(b: Value, reload: EventHandler<()>) -> Element {
                         }
                     }
                     fieldset {
-                        legend { "Haemorrhagic shock "
+                        legend { "Shock "
                             if let Some(c) = sh.shock_class { strong { {format!("— Class {} · blood: {}", ["", "I", "II", "III", "IV"][c as usize], sh.blood_products)} } }
                         }
                         div { class: "inline-form",
@@ -429,10 +506,10 @@ fn TraumaPanel(b: Value, reload: EventHandler<()>) -> Element {
                         }
                         ul { class: "small", for c in sh.criteria.iter() { li { key: "{c}", "{c}" } } }
                         if let Some(r) = resp { p { class: "small", strong { "{r.1}:" } {format!(" blood loss {}; {}; surgery {}.", r.2, r.3, r.4)} } }
-                        if sh.mtp_indicated && active_mtp.is_none() { p { class: "alert alert-error", "Class III/IV pattern — STG advises initiating the massive haemorrhage protocol (doctor decision above)." } }
+                        if sh.mtp_indicated && active_mtp.is_none() { p { class: "alert alert-error", title: "Class III/IV pattern — STG advises initiating the massive haemorrhage protocol (doctor decision above)", "Consider MTP" } }
                     }
                     fieldset {
-                        legend { "Injury pathways" }
+                        legend { "Injuries" }
                         div { class: "flag-grid",
                             for p in INJURY_PATHWAYS.iter() {
                                 label { key: "{p.id}", class: "check",
@@ -445,12 +522,12 @@ fn TraumaPanel(b: Value, reload: EventHandler<()>) -> Element {
                     }
                     label { class: "grow", "Notes " textarea { rows: 2, value: "{notes}", oninput: move |x| notes.set(x.value()) } }
                     div { class: "actions",
-                        button { class: "btn btn-primary", disabled: act.busy() || mechanism.read().trim().chars().count() < 3 || !gcs_complete, onclick: submit, "Record trauma assessment" }
+                        button { class: "btn btn-primary", disabled: act.busy() || mechanism.read().trim().chars().count() < 3 || !gcs_complete, onclick: submit, "Save" }
                         ActStatus { act }
                     }
-                } else { p { class: "muted", "Read-only." } }
+                } else { p { class: "muted", "View only" } }
                 if !b.arr("trauma").is_empty() {
-                    h4 { "Previous assessments" }
+                    h4 { "History" }
                     for t in b.arr("trauma") {
                         div { key: "{t.str_(\"id\")}", class: "hist small",
                             {format!("{} · {} · GCS E{} V{} M{}{} · shock {}{} · {}",
@@ -485,11 +562,11 @@ fn CodePanel(b: Value, reload: EventHandler<()>) -> Element {
     let open = b["episode"].str_("status") != "departed";
     rsx! {
         div { class: "card",
-            h3 { "Resuscitation (code)" }
+            h3 { "Code" }
             if let Some(a) = active.clone() {
                 div { class: "alert alert-error",
-                    {format!("Code in progress since {} — ", short_time(a.ostr("startedAt").as_deref()))}
-                    button { class: "btn btn-danger", onclick: move |_| ctx.go(Route::Code(a.str_("id"))), "Open code runner" }
+                    {format!("In progress since {} ", short_time(a.ostr("startedAt").as_deref()))}
+                    button { class: "btn btn-danger", onclick: move |_| ctx.go(Route::Code(a.str_("id"))), "Open" }
                 }
             } else if ctx.has("Med1d:code.run") && open {
                 div { class: "inline-form",
@@ -501,12 +578,12 @@ fn CodePanel(b: Value, reload: EventHandler<()>) -> Element {
                     button { class: "btn btn-danger big", disabled: act.busy(), onclick: move |_| { let eid = ep_id.clone(); spawn(async move {
                         let body = json!({ "episodeId": eid, "population": population(), "location": location() });
                         if let Some(r) = act.run(None, api::post("/v1/codes", body)).await { reload.call(()); ctx.go(Route::Code(r.str_("id"))); }
-                    }); }, "▶ START CODE" }
+                    }); }, "▶ START" }
                     ActStatus { act }
                 }
-            } else { p { class: "muted", "Read-only." } }
+            } else { p { class: "muted", "View only" } }
             if population() == "paediatric" && active.is_none() {
-                p { class: "alert alert-info", "No approved paediatric arrest algorithm is configured — the runner will time cycles and record events but show no paediatric drug/energy prompts." }
+                p { class: "alert alert-info", title: "No approved paediatric arrest algorithm is configured — the runner will time cycles and record events but show no paediatric drug/energy prompts", "No paediatric prompts" }
             }
             if !b.arr("codes").is_empty() {
                 table { class: "table",
@@ -575,7 +652,7 @@ fn FlowPanel(b: Value, reload: EventHandler<()>) -> Element {
     rsx! {
         div { class: "two-col",
             div { class: "card",
-                div { class: "card-head", h3 { "Patient flow" } ActStatus { act } }
+                div { class: "card-head", h3 { "Flow" } ActStatus { act } }
                 if can {
                     div { class: "inline-form",
                         label { "Area " select { value: "{area}", onchange: move |x| area.set(x.value()), for a in ["triage", "red", "yellow", "green", "resus", "observation"] { option { key: "{a}", "{a}" } } } }
@@ -587,45 +664,44 @@ fn FlowPanel(b: Value, reload: EventHandler<()>) -> Element {
                             onclick: move |_| mv(json!({ "assignedDoctorId": if doc().is_empty() { Value::Null } else { json!(doc()) } }), "Doctor assigned", i2.clone()), "Assign" }
                     }
                     div { class: "inline-form",
-                        label { class: "grow", "Reason / note (required to treat before triage) " input { value: "{reason}", oninput: move |x| reason.set(x.value()) } }
+                        label { class: "grow", title: "Required to start treatment before triage", "Reason " input { value: "{reason}", oninput: move |x| reason.set(x.value()) } }
                         if status == "waiting" || status == "triaged" {
                             button { class: "btn btn-primary", disabled: act.busy(), onclick: move |_| mv(json!({ "toTreatment": true }), "Treatment started", i3.clone()), "Start treatment" }
                         }
                         if !e.flag("mlc") {
                             button { class: "btn", disabled: act.busy() || reason.read().trim().chars().count() < 5, onclick: move |_| { let id = i4.clone(); spawn(async move {
                                 if act.run(Some("Marked MLC — MRD task created"), api::post(&format!("/v1/ed/episodes/{id}/mlc"), json!({ "reason": reason() }))).await.is_some() { reason.set(String::new()); reload.call(()); }
-                            }); }, "Mark medico-legal" }
+                            }); }, "Mark MLC" }
                         }
                     }
-                } else { p { class: "muted", "Read-only." } }
-                h4 { "Disposition" }
+                } else { p { class: "muted", "View only" } }
+                h4 { "Decision" }
                 if let Some(d) = e.ostr("disposition") {
                     p { strong { {human(&d)} } {format!(" — {} ", e.str_("dispositionNote"))} span { class: "small muted", {format!("({})", fmt_time(e.ostr("dispositionAt").as_deref()))} } }
                 } else if ctx.has("Med1a:disposition.record") && status != "departed" {
                     div { class: "inline-form",
                         label { "Decision " select { value: "{disp}", onchange: move |x| disp.set(x.value()),
                             for d in ["admit", "to_ot", "transfer_out", "discharge", "lama", "absconded", "death"] { option { key: "{d}", value: "{d}", {human(d)} } } } }
-                        label { class: "grow", "Clinical note " input { value: "{note}", oninput: move |x| note.set(x.value()) } }
+                        label { class: "grow", "Note " input { value: "{note}", oninput: move |x| note.set(x.value()) } }
                         button { class: "btn btn-primary", disabled: act.busy() || note.read().trim().chars().count() < 3, onclick: move |_| { let id = i5.clone(); spawn(async move {
                             let body = json!({ "expectedVersion": version, "disposition": disp(), "note": note() });
                             if act.run(Some("Disposition recorded"), api::post(&format!("/v1/ed/episodes/{id}/disposition"), body)).await.is_some() { note.set(String::new()); reload.call(()); }
-                        }); }, "Record decision" }
+                        }); }, "Save" }
                     }
-                } else { p { class: "muted small", "Doctor records the disposition." } }
+                } else { p { class: "muted small", "Doctor only" } }
                 if status == "disposition_decided" && can {
                     div { class: "actions",
-                        ConfirmButton { label: "Confirm actual departure", class: "btn btn-primary", disabled: act.busy(),
+                        ConfirmButton { label: "Departed", class: "btn btn-primary", disabled: act.busy(),
                             question: "Confirm the patient has physically left the ED? This starts bay cleaning.",
                             onconfirm: move |_| { let id = i6.clone(); spawn(async move {
                                 if act.run(Some("Departed"), api::post(&format!("/v1/ed/episodes/{id}/depart"), json!({ "expectedVersion": version }))).await.is_some() { reload.call(()); }
                             }); } }
-                        span { class: "small muted", "Decision and physical departure are separate facts — cleaning starts only after departure." }
                     }
                 }
             }
             div { class: "card",
-                h3 { "Cross-ring tasks for this patient" }
-                if b.arr("tasks").is_empty() { p { class: "muted", "None." } } else {
+                h3 { "Tasks" }
+                if b.arr("tasks").is_empty() { p { class: "muted", "None" } } else {
                     table { class: "table dense", tbody {
                         for t in b.arr("tasks") {
                             tr { key: "{t.str_(\"id\")}",
@@ -636,7 +712,7 @@ fn FlowPanel(b: Value, reload: EventHandler<()>) -> Element {
                         }
                     } }
                 }
-                h3 { "Movement history" }
+                h3 { "History" }
                 table { class: "table dense", tbody {
                     for (i, mv) in b.arr("movements").into_iter().enumerate() {
                         tr { key: "{i}",

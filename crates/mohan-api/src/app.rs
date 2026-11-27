@@ -3,7 +3,7 @@ use crate::db::Db;
 use crate::error::{ApiError, ApiResult, CORRELATION_ID};
 use crate::modules;
 use crate::p;
-use crate::platform::auth::{IDENTITY_PROVIDER, LoginInput, login, logout, resolve_session};
+use crate::platform::auth::{IDENTITY_PROVIDER, LoginInput, login, logout, open_login, open_users, resolve_session};
 use crate::platform::authz::{require_permission, res};
 use crate::platform::context::Ctx;
 use crate::platform::outbox::outbox_status;
@@ -24,12 +24,14 @@ use std::time::Instant;
 #[derive(Clone)]
 pub struct AppState {
     pub db: Db,
+    /// DEVELOPMENT ONLY: password-free sign-in (`/v1/auth/open`). Off unless the server turns it on.
+    pub open_access: bool,
 }
 
 pub type St = State<AppState>;
 pub type Cx = Extension<Arc<Ctx>>;
 
-const PUBLIC_ROUTES: &[&str] = &["/v1/health", "/v1/auth/login", "/v1/auth/facilities"];
+const PUBLIC_ROUTES: &[&str] = &["/v1/health", "/v1/auth/login", "/v1/auth/facilities", "/v1/auth/open"];
 const BODY_LIMIT: usize = 1_048_576;
 
 /// JSON body extractor that reports problems in the MOHAN error format. An empty body reads as `{}`.
@@ -118,12 +120,19 @@ async fn context_mw(State(st): State<AppState>, mut req: Request, next: Next) ->
     resp
 }
 
+/// The API with password sign-in only (production behaviour).
 pub fn build_app(db: Db) -> Router {
-    let st = AppState { db };
+    build_app_with(db, false)
+}
+
+/// The API; `open_access` additionally allows password-free development sign-in.
+pub fn build_app_with(db: Db, open_access: bool) -> Router {
+    let st = AppState { db, open_access };
     let api = Router::new()
         .route("/v1/health", get(health))
         .route("/v1/auth/facilities", get(facilities))
         .route("/v1/auth/login", post(login_route))
+        .route("/v1/auth/open", get(open_list).post(open_route))
         .route("/v1/auth/logout", post(logout_route))
         .route("/v1/me", get(me))
         .route("/v1/catalog", get(catalog))
@@ -167,7 +176,42 @@ async fn health(State(st): St) -> Response {
 
 async fn facilities(State(st): St) -> ApiResult<Response> {
     let rows = st.db.rows("SELECT code, name FROM facility ORDER BY code", &[]).await?;
-    Ok(ok(json!({ "facilities": rows, "identityProvider": IDENTITY_PROVIDER })))
+    Ok(ok(json!({ "facilities": rows, "identityProvider": IDENTITY_PROVIDER, "openAccess": st.open_access })))
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct OpenQuery {
+    facility_code: Option<String>,
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OpenBody {
+    username: String,
+    #[serde(default)]
+    facility_code: Option<String>,
+}
+
+fn require_open(st: &AppState) -> ApiResult<()> {
+    if st.open_access { Ok(()) } else { Err(ApiError::not_found("Route")) }
+}
+
+/// DEVELOPMENT ONLY: who can be chosen on the password-free sign-in.
+async fn open_list(State(st): St, axum::extract::Query(qs): axum::extract::Query<OpenQuery>) -> ApiResult<Response> {
+    require_open(&st)?;
+    let fac = qs.facility_code.unwrap_or_else(|| "FAC-01".into());
+    Ok(ok(json!({ "facilityCode": fac, "users": open_users(&st.db, &fac).await? })))
+}
+
+/// DEVELOPMENT ONLY: sign in as a chosen user without a password.
+async fn open_route(State(st): St, headers: HeaderMap, body: Result<Body_<OpenBody>, ApiError>) -> ApiResult<Response> {
+    require_open(&st)?;
+    let b = take(body, "Invalid sign-in request")?;
+    let client = headers.get("x-mohan-client").and_then(|v| v.to_str().ok()).map(|s| s.chars().take(64).collect());
+    let corr = CORRELATION_ID.try_with(|c| c.clone()).unwrap_or_default();
+    let fac = b.facility_code.unwrap_or_else(|| "FAC-01".into());
+    Ok(created(open_login(&st.db, b.username.trim(), &fac, client, &corr).await?))
 }
 
 async fn login_route(State(st): St, headers: HeaderMap, Body_(body): Body_<LoginRequest>) -> ApiResult<Response> {

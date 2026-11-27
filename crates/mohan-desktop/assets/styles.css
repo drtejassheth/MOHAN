@@ -396,3 +396,59 @@ details.card summary { cursor: pointer; }
 /* Rust desktop: icon wrappers render inline like bare SVG elements did. */
 .icon-wrap { display: inline-flex; align-items: center; justify-content: center; line-height: 0; }
 .confirm-row { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+/* One-step arrival */
+.topbar-action { min-height: 34px; padding: 6px 14px; font-weight: 700; }
+.quick-arrival { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; cursor: pointer; font: inherit; color: var(--text); margin-bottom: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 14%, var(--surface)), var(--surface)); }
+.quick-arrival:hover { border-color: var(--accent); }
+.quick-plus { width: 44px; height: 44px; flex: none; border-radius: 12px; display: grid; place-items: center; font: 800 26px/1 ui-monospace, monospace; color: var(--accent-ink);
+  background: linear-gradient(135deg, var(--accent), var(--accent-2)); }
+.quick-text { flex: 1; display: flex; flex-direction: column; gap: 2px; } .quick-text strong { font-size: 17px; } .quick-text small { color: var(--muted); font-size: 12.5px; }
+.arrival-head h1 { font-size: 24px; margin: 6px 0 2px; } .arrival-head p { margin: 0 0 12px; }
+.arrival-grid { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(280px, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 1100px) { .arrival-grid { grid-template-columns: 1fr; } }
+.arrival-side { position: sticky; top: 0; }
+.arrival-side h3 { margin-top: 12px; } .arrival-side h3:first-child { margin-top: 0; }
+.step-no { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border-radius: 50%; font-size: 12px; font-weight: 800;
+  background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+.plan { margin: 6px 0 12px; padding-left: 20px; } .plan li { margin: 4px 0; font-size: 13.5px; }
+.btn.wide { width: 100%; justify-content: center; }
+.arrival-done { border-color: color-mix(in srgb, var(--ok) 45%, transparent); background: var(--ok-bg); }
+.arrival-done ul { margin: 4px 0 0; padding-left: 20px; } .arrival-done li { margin: 3px 0; }
+.pathway { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 12px; }
+.path-step { display: inline-flex; align-items: center; gap: 6px; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; padding: 5px 10px 5px 6px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); }
+.path-step:hover { color: var(--text); border-color: var(--accent); }
+.path-mark { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; font-size: 11px; font-weight: 800; background: var(--neutral-bg); color: var(--neutral-ink); }
+.path-step.done { color: var(--ok-ink); background: var(--ok-bg); border-color: color-mix(in srgb, var(--ok) 35%, transparent); }
+.path-step.done .path-mark { background: var(--ok); color: #fff; }
+.path-step.next { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.path-step.next .path-mark { background: var(--accent); color: var(--accent-ink); }
+.path-next { font-weight: 800; color: var(--accent); }
+
+/* Development: switch user without a password */
+.switch-user { position: relative; }
+button.user-chip { font: inherit; color: var(--text); cursor: pointer; text-align: left; }
+button.user-chip:hover { border-color: var(--accent); }
+.user-chip .chev { color: var(--muted); font-size: 11px; margin-left: 2px; }
+.user-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; background: linear-gradient(var(--surface), var(--surface)), var(--bg); margin: 0; width: 320px; max-height: 70vh; overflow: auto; padding: 8px; display: flex; flex-direction: column; gap: 2px; box-shadow: var(--shadow); }
+.user-menu > p { margin: 4px 6px 6px; }
+.user-item { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; text-align: left; font: inherit; color: var(--text); background: transparent; border: 1px solid transparent; border-radius: 9px; padding: 7px 10px; cursor: pointer; }
+.user-item:hover:not(:disabled) { background: var(--surface-hover); border-color: var(--border); }
+.user-item small { color: var(--muted); font-size: 11.5px; }
+.user-item.on { background: color-mix(in srgb, var(--accent) 14%, transparent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); cursor: default; }
+
+/* Short labels: longer help lives in hover tips */
+.info { position: relative; display: inline-grid; place-items: center; width: 17px; height: 17px; margin-left: 4px; vertical-align: middle; border-radius: 50%;
+  font: italic 700 11px/1 Georgia, serif; color: var(--muted); border: 1px solid var(--border-strong); cursor: help; text-transform: none; letter-spacing: 0; }
+.info:hover, .info:focus { color: var(--accent); border-color: var(--accent); outline: none; }
+.info::after, .content-badge::after { content: attr(data-tip); position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); z-index: 60; width: max-content; max-width: 320px;
+  padding: 8px 10px; border-radius: 9px; font: 500 12.5px/1.45 system-ui, sans-serif; font-style: normal; text-align: left; white-space: normal; letter-spacing: 0; text-transform: none;
+  color: var(--text); background: linear-gradient(var(--surface), var(--surface)), var(--bg); border: 1px solid var(--border-strong); box-shadow: var(--shadow);
+  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s; }
+.info:hover::after, .info:focus::after, .content-badge:hover::after, .content-badge:focus::after { opacity: 1; visibility: visible; }
+span.content-badge { position: relative; display: inline-flex; align-items: center; width: auto; margin: 0; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; cursor: help; }
+span.content-badge::after { left: auto; right: 0; transform: none; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

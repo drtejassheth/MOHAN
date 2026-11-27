@@ -1,3 +1,4 @@
+pub mod arrival;
 pub mod board;
 pub mod burns;
 pub mod code_runner;
