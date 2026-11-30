@@ -214,7 +214,10 @@ pub fn RingView(code: String) -> Element {
     }
 }
 
-// ---------------- Subdivision ----------------
+/// The section last opened in each department, so the department reopens where you were.
+pub static LAST_SECTION: GlobalSignal<HashMap<String, String>> = Signal::global(HashMap::new);
+
+// ---------------- Department (with its sections as tabs) ----------------
 #[component]
 pub fn SubdivisionView(code: String) -> Element {
     let ctx = use_context::<Ctx>();
@@ -228,19 +231,42 @@ pub fn SubdivisionView(code: String) -> Element {
     let has = |p: &str| ctx.has(p);
     let can_view_queue = sub.flag("canView") || has("Adm3c:task.read_all");
     let rc2 = rc.clone();
+    let dcode = div.str_("code");
+    if LAST_SECTION.peek().get(&dcode) != Some(&code) {
+        // Recorded after this render, not during it.
+        let c = code.clone();
+        spawn(async move {
+            LAST_SECTION.write().insert(dcode, c);
+        });
+    }
     rsx! {
         section { class: "ring-{rc}",
             nav { class: "crumbs", aria_label: "Breadcrumb",
                 button { class: "link", onclick: move |_| ctx.go(Route::Ring(rc2.clone())), {ring.str_("name")} }
                 ChevronIcon {}
                 span { {div.str_("name")} }
+                ChevronIcon {}
+                span { {sub.str_("name")} }
             }
             div { class: "page-head",
                 span { class: "ring-chip big-chip", RingIcon { code: rc.clone() } }
                 div {
-                    h1 { title: "{code} · {sub.str_(\"formalName\")}", {sub.str_("name")} }
+                    h1 { title: div.str_("formalName"), {div.str_("name")} }
                 }
                 span { class: if is_live { "badge status-badge badge-ok" } else { "badge status-badge badge-muted" }, title: phase_label(phase, &code), {if is_live { "Live" } else { "Planned" }} }
+            }
+            div { class: "tabs section-tabs", role: "tablist", aria_label: "Sections",
+                for s in div.arr("subdivisions") {
+                    {
+                        let sc = s.str_("code");
+                        let on = sc == code;
+                        let s2 = sc.clone();
+                        rsx! {
+                            button { key: "{sc}", role: "tab", aria_selected: on, class: format!("{} {}", if on { "on" } else { "" }, if s.flag("canView") { "" } else { "dim" }),
+                                title: format!("{sc} · {}", s.str_("formalName")), onclick: move |_| ctx.go(Route::Sub(s2.clone())), {s.str_("name")} }
+                        }
+                    }
+                }
             }
             if code.starts_with("Med3") && can_view_queue {
                 crate::wards::WardView { key: "ward-{code}", code: code.clone() }

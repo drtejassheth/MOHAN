@@ -5,7 +5,6 @@ use crate::med1::{arrival::ArrivalForm, code_runner::CodeRunner, episode::Episod
 use crate::screens::{Home, RingView, SubdivisionView};
 use dioxus::prelude::*;
 use serde_json::Value;
-use std::collections::HashSet;
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Route {
@@ -433,7 +432,6 @@ fn Login() -> Element {
 #[component]
 fn Shell() -> Element {
     let ctx = use_context::<Ctx>();
-    let mut opened = use_signal(HashSet::<String>::new);
     let me = ctx.me.read().clone().unwrap_or_default();
     let route = ctx.route.read().clone();
     let active_ring: Option<String> = match &route {
@@ -523,34 +521,18 @@ fn Shell() -> Element {
                                 if is_active {
                                     for d in r.arr("divisions") {
                                         {
+                                            // A department is one page; its sections are tabs on that page.
                                             let dcode = d.str_("code");
-                                            let open = opened.read().contains(&dcode) || matches!(&route, Route::Sub(s) if s.starts_with(&dcode));
+                                            let here = matches!(&route, Route::Sub(s) if s.starts_with(&dcode));
+                                            let first = d.arr("subdivisions").first().map(|s| s.str_("code")).unwrap_or_else(|| format!("{dcode}a"));
                                             let dc2 = dcode.clone();
                                             rsx! {
-                                                div { key: "{dcode}", class: "nav-div",
-                                                    button { class: if open { "nav-div-title open" } else { "nav-div-title" }, aria_expanded: open, title: d.str_("formalName"),
-                                                        onclick: move |_| {
-                                                            let mut o = opened.write();
-                                                            if !o.remove(&dc2) { o.insert(dc2.clone()); }
-                                                        },
-                                                        {d.str_("name")}
-                                                    }
-                                                    if open {
-                                                        for s in d.arr("subdivisions") {
-                                                            {
-                                                                let scode = s.str_("code");
-                                                                let active = matches!(&route, Route::Sub(x) if *x == scode);
-                                                                let cls = format!("nav-sub {} {}", if active { "active" } else { "" }, if s.flag("canView") { "" } else { "dim" });
-                                                                let s2 = scode.clone();
-                                                                rsx! {
-                                                                    button { key: "{scode}", class: cls, title: format!("{} · {}", scode, s.str_("formalName")),
-                                                                        onclick: move |_| ctx.go(Route::Sub(s2.clone())),
-                                                                        {s.str_("name")}
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
-                                                    }
+                                                button { key: "{dcode}", class: if here { "nav-dept active" } else { "nav-dept" }, title: d.str_("formalName"),
+                                                    onclick: move |_| {
+                                                        let target = crate::screens::LAST_SECTION.read().get(&dc2).cloned().unwrap_or_else(|| first.clone());
+                                                        ctx.go(Route::Sub(target));
+                                                    },
+                                                    {d.str_("name")}
                                                 }
                                             }
                                         }

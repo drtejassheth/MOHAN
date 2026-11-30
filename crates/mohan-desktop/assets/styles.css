@@ -516,3 +516,11 @@ select.prio { min-height: 28px; padding: 2px 6px; font-weight: 700; }
 .bed-actions select { min-height: 28px; padding: 2px 6px; }
 .admit-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 8px 10px; margin-bottom: 8px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); background: var(--warn-bg); }
 .picker input { width: 100%; max-width: 480px; min-height: 34px; padding: 6px 10px; margin-bottom: 6px; }
+
+/* Sidebar: departments only; sections are tabs on the department page */
+.nav-dept { display: block; width: 100%; text-align: left; font: inherit; font-size: 13.5px; font-weight: 600; color: var(--muted); background: transparent;
+  border: 0; border-left: 2px solid transparent; padding: 7px 10px 7px 30px; margin: 1px 0; border-radius: 0 8px 8px 0; cursor: pointer; }
+.nav-dept:hover { color: var(--text); background: var(--surface-hover); }
+.nav-dept.active { color: var(--text); border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.section-tabs { margin-bottom: 14px; }
+.section-tabs button.dim { opacity: .55; }
