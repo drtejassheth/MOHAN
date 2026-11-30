@@ -6,6 +6,7 @@ pub mod catalog;
 pub mod clinical;
 pub mod events;
 pub mod permissions;
+pub mod records;
 pub mod schemas;
 
 pub use catalog::*;

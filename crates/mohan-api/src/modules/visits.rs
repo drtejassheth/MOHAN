@@ -53,6 +53,7 @@ pub(crate) async fn open_visit(
         &p![&id, unit, &ctx.user.id],
     )
     .await?;
+    crate::modules::billing::charge_section_fee(q, ctx, patient_id, &id, unit).await?;
     Ok(id)
 }
 
@@ -230,6 +231,7 @@ pub(crate) async fn move_in_tx(q: &Tx<'_>, ctx: &Ctx, v: &serde_json::Value, to:
         &p![&vid, &from, to, reason.clone(), &ctx.user.id],
     )
     .await?;
+    crate::modules::billing::charge_section_fee(q, ctx, &v.s("patient_id"), &vid, to).await?;
     let task_id = insert_task(q, ctx, NewTask {
         origin_code: &from,
         target_code: to,

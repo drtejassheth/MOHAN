@@ -35,21 +35,23 @@ pub fn roles() -> Vec<RoleDef> {
     let cat = |a: Vec<String>, b: Vec<String>| a.into_iter().chain(b).collect::<Vec<_>>();
     vec![
         RoleDef { code: "front_office", name: "Registration / front office", description: "Registration, appointments, ADT logistics",
-            permissions: cat(s(&["Adm3c:task.create", "Med1a:board.view", "Med1a:episode.register", "Adm1a:patient.read", "Adm1a:patient.edit", "Adm1a:appointment.manage"]), q(&["Adm1a"])) },
+            permissions: cat(s(&["Adm3c:task.create", "Med1a:board.view", "Med1a:episode.register", "Adm1a:patient.read", "Adm1a:patient.edit", "Adm1a:appointment.manage",
+                "Adm1a:message.send"]), q(&["Adm1a"])) },
         RoleDef { code: "doctor", name: "Doctor", description: "Assigned clinical care incl. emergency department",
             permissions: cat(
-                cat(s(&["Med2a:chart.read", "Med2a:radha.import", "Med2a:radha.read", "Med2a:radha.edit", "Adm3a:breakglass.request", "Adm3c:task.create", "Adm1a:appointment.manage"]), s(ED_CORE)),
+                cat(s(&["Med2a:chart.read", "Med2a:radha.import", "Med2a:radha.read", "Med2a:radha.edit", "Adm3a:breakglass.request", "Adm3c:task.create", "Adm1a:appointment.manage",
+                        "Med2a:chart.write", "Med2a:order.place", "Med3b:theatre.schedule", "Adm3b:fhir.export"]), s(ED_CORE)),
                 cat(s(&["Med1a:disposition.record", "Med1b:mtp.activate", "Med1c:fluid.authorize"]),
                     q(&["Med1a", "Med1b", "Med1c", "Med1d", "Med2a", "Med3a", "Med3b"])),
             ) },
         RoleDef { code: "nurse", name: "Nurse", description: "Triage, observations, fluids, code documentation (no standing chart-wide read)",
-            permissions: cat(cat(s(&["Adm3a:breakglass.request", "Adm3c:task.create"]), s(ED_CORE)), q(&["Med1a", "Med1b", "Med1c", "Med1d", "Med3a"])) },
+            permissions: cat(cat(s(&["Adm3a:breakglass.request", "Adm3c:task.create", "Med2a:chart.write"]), s(ED_CORE)), q(&["Med1a", "Med1b", "Med1c", "Med1d", "Med2a", "Med3a", "Med3b"])) },
         RoleDef { code: "clinical_governance", name: "Clinical governance lead", description: "Reviews and approves clinical protocol versions",
-            permissions: cat(s(&["Edu3d:content.read", "Edu3d:content.approve", "Adm3c:task.create"]), q(&["Edu3d"])) },
+            permissions: cat(s(&["Edu3d:content.read", "Edu3d:content.approve", "Adm3c:task.create", "Edu3d:form.design", "Adm3d:report.view"]), q(&["Edu3d"])) },
         RoleDef { code: "blood_bank", name: "Blood bank officer", description: "Blood component requests and issue (Med4c)",
             permissions: cat(s(&["Adm3c:task.create"]), q(&["Med4c"])) },
         RoleDef { code: "mrd", name: "Medical records / MLC officer", description: "Medico-legal case work (Adm1b)",
-            permissions: cat(s(&["Adm3c:task.create", "Adm1a:patient.read", "Adm1a:patient.edit"]), q(&["Adm1b"])) },
+            permissions: cat(s(&["Adm3c:task.create", "Adm1a:patient.read", "Adm1a:patient.edit", "Med2a:chart.write", "Adm3b:fhir.export"]), q(&["Adm1b"])) },
         // DEVELOPMENT ONLY: every permission, for walking through the whole app. Breaks separation of duties by design,
         // so it is only seeded into development databases (embedded server or MOHAN_SEED=1). Never grant in production.
         RoleDef { code: "dev_master", name: "DEV master (all permissions)", description: "Development walk-through account — not for production",
@@ -58,13 +60,22 @@ pub fn roles() -> Vec<RoleDef> {
                 subdivisions().flat_map(|sd| q(&[sd.sub.code.as_str()])).collect(),
             ) },
         RoleDef { code: "storekeeper", name: "Stores / inventory", description: "Item masters and stock",
-            permissions: cat(s(&["Adm4a:item.read", "Adm4a:item.create", "Adm3c:task.create"]), q(&["Adm4a", "Adm4c", "Adm4d"])) },
+            permissions: cat(s(&["Adm4a:item.read", "Adm4a:item.create", "Adm3c:task.create", "Adm4c:stock.manage"]), q(&["Adm4a", "Adm4b", "Adm4c", "Adm4d"])) },
         RoleDef { code: "housekeeping_supervisor", name: "Housekeeping supervisor", description: "Cleaning and bed turnaround",
             permissions: cat(s(&["Adm3c:task.create"]), q(&["Mnt3a"])) },
         RoleDef { code: "auditor", name: "Auditor", description: "Audit review and break-glass review; no clinical content",
-            permissions: cat(s(&["Adm3d:audit.read", "Adm3a:breakglass.review"]), vec![queue_permission("Adm3d", QueueAccess::View)]) },
+            permissions: cat(s(&["Adm3d:audit.read", "Adm3a:breakglass.review", "Adm3d:report.view"]), vec![queue_permission("Adm3d", QueueAccess::View)]) },
         RoleDef { code: "sysadmin", name: "System administrator", description: "Technical administration; no automatic clinical access",
-            permissions: cat(s(&["Adm3c:task.read_all", "Adm3c:task.create", "Adm3c:outbox.read", "Med3a:bed.configure"]), q(&["Adm3a", "Adm3c"])) },
+            permissions: cat(s(&["Adm3c:task.read_all", "Adm3c:task.create", "Adm3c:outbox.read", "Med3a:bed.configure", "Adm3a:user.manage", "Adm1c:staff.manage",
+                "Adm3d:report.view", "Adm3b:fhir.export"]), q(&["Adm3a", "Adm3b", "Adm3c", "Adm1c"])) },
+        RoleDef { code: "lab_tech", name: "Laboratory technician", description: "Sample collection and result entry (Med4a)",
+            permissions: cat(s(&["Adm3c:task.create", "Adm1a:patient.read", "Med4a:lab.work"]), q(&["Med4a"])) },
+        RoleDef { code: "radiographer", name: "Radiographer / radiologist", description: "Imaging and reports (Med4b)",
+            permissions: cat(s(&["Adm3c:task.create", "Adm1a:patient.read", "Med4b:imaging.work"]), q(&["Med4b"])) },
+        RoleDef { code: "pharmacist", name: "Pharmacist", description: "Dispensing and pharmacy stock (Adm4c, Adm4d)",
+            permissions: cat(s(&["Adm3c:task.create", "Adm1a:patient.read", "Adm4a:item.read", "Adm4c:stock.manage", "Adm4d:dispense"]), q(&["Adm4c", "Adm4d"])) },
+        RoleDef { code: "cashier", name: "Billing / cashier", description: "Bills, prices and payments (Adm2a, Adm2b)",
+            permissions: cat(s(&["Adm3c:task.create", "Adm1a:patient.read", "Adm2a:bill.manage", "Adm2b:payment.take"]), q(&["Adm2a", "Adm2b"])) },
     ]
 }
 
@@ -82,6 +93,10 @@ pub const DEV_USERS: &[(&str, &str, &[(&str, &str)])] = &[
     ("cmo.demo", "Demo Clinical Governance Lead", &[("clinical_governance", "FAC-01")]),
     ("bb.demo", "Demo Blood Bank Officer", &[("blood_bank", "FAC-01")]),
     ("mrd.demo", "Demo MLC Officer", &[("mrd", "FAC-01")]),
+    ("lab.demo", "Demo Lab Technician", &[("lab_tech", "FAC-01")]),
+    ("rad.demo", "Demo Radiographer", &[("radiographer", "FAC-01")]),
+    ("pharm.demo", "Demo Pharmacist", &[("pharmacist", "FAC-01")]),
+    ("bill.demo", "Demo Cashier", &[("cashier", "FAC-01")]),
     ("master.demo", "DEV Master (all access)", &[("dev_master", "FAC-01"), ("dev_master", "FAC-02")]),
 ];
 
@@ -277,6 +292,9 @@ pub async fn seed_all(db: &Db) -> ApiResult<()> {
     seed_demo_data(db).await?;
     ensure_dev_users(db).await?;
     seed_demo_beds(db).await?;
+    seed_orderables(db).await?;
+    seed_pharmacy_and_prices(db).await?;
+    backfill_phonetics(db).await?;
     Ok(())
 }
 
@@ -291,6 +309,132 @@ pub async fn seed_demo_beds(db: &Db) -> ApiResult<()> {
         db.exec(
             "INSERT INTO bed (facility_id, unit_code, label, bed_type, row_no, col_no) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (facility_id, label) DO NOTHING",
             &p![&fid, unit, &label, ty, row, col],
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// Lab tests (with result components and reference ranges) and imaging studies that can be ordered.
+/// SYNTHETIC reference ranges for development — a laboratory must set its own before clinical use.
+pub async fn seed_orderables(db: &Db) -> ApiResult<()> {
+    use serde_json::json;
+    let n = |code: &str, name: &str, unit: &str, low: f64, high: f64, cl: Option<f64>, ch: Option<f64>| {
+        json!({ "code": code, "name": name, "unit": unit, "low": low, "high": high, "critLow": cl, "critHigh": ch, "type": "number" })
+    };
+    let t = |code: &str, name: &str, normal: Option<&str>| json!({ "code": code, "name": name, "type": "text", "normal": normal });
+    let lab: Vec<(&str, &str, &str, &str, serde_json::Value, i64, i64)> = vec![
+        ("CBC", "Complete blood count", "Haematology", "EDTA blood", json!([
+            n("HB", "Haemoglobin", "g/dL", 12.0, 16.0, Some(7.0), Some(20.0)),
+            n("WBC", "White cells", "×10³/µL", 4.0, 11.0, Some(2.0), Some(30.0)),
+            n("PLT", "Platelets", "×10³/µL", 150.0, 400.0, Some(50.0), Some(1000.0))]), 30000, 60),
+        ("RBS", "Blood sugar (random)", "Biochemistry", "Fluoride blood", json!([n("GLU", "Glucose", "mg/dL", 70.0, 140.0, Some(50.0), Some(400.0))]), 10000, 30),
+        ("HBA1C", "HbA1c", "Biochemistry", "EDTA blood", json!([n("A1C", "HbA1c", "%", 4.0, 5.6, None, Some(14.0))]), 50000, 240),
+        ("RFT", "Kidney function", "Biochemistry", "Serum", json!([
+            n("UREA", "Urea", "mg/dL", 15.0, 40.0, None, Some(200.0)),
+            n("CREAT", "Creatinine", "mg/dL", 0.6, 1.2, None, Some(5.0))]), 40000, 120),
+        ("ELEC", "Electrolytes", "Biochemistry", "Serum", json!([
+            n("NA", "Sodium", "mmol/L", 135.0, 145.0, Some(120.0), Some(160.0)),
+            n("K", "Potassium", "mmol/L", 3.5, 5.1, Some(2.5), Some(6.5))]), 45000, 120),
+        ("LFT", "Liver function", "Biochemistry", "Serum", json!([
+            n("TBIL", "Bilirubin (total)", "mg/dL", 0.2, 1.2, None, Some(15.0)),
+            n("ALT", "ALT", "U/L", 7.0, 56.0, None, Some(1000.0)),
+            n("ALP", "Alkaline phosphatase", "U/L", 44.0, 147.0, None, None)]), 50000, 120),
+        ("TROPI", "Troponin I", "Biochemistry", "Serum", json!([n("TNI", "Troponin I", "ng/mL", 0.0, 0.04, None, Some(0.4))]), 90000, 60),
+        ("MALARIA", "Malaria antigen", "Microbiology", "EDTA blood", json!([t("MAL", "Malaria antigen", Some("Negative"))]), 25000, 60),
+        ("DENGUE", "Dengue NS1", "Microbiology", "Serum", json!([t("NS1", "Dengue NS1 antigen", Some("Negative"))]), 60000, 120),
+        ("BGRP", "Blood group", "Blood bank", "EDTA blood", json!([t("ABO", "ABO and Rh group", None)]), 15000, 60),
+    ];
+    for (code, name, cat, spec, comps, price, tat) in lab {
+        db.exec(
+            "INSERT INTO order_concept (code, kind, name, category, specimen, components, price_paise, turnaround_min) VALUES ($1,'lab',$2,$3,$4,$5,$6,$7)
+             ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, category = EXCLUDED.category, specimen = EXCLUDED.specimen, components = EXCLUDED.components",
+            &p![code, name, cat, spec, P::json(&comps), price, tat],
+        )
+        .await?;
+    }
+    for (code, name, cat, price) in [
+        ("XR-CHEST", "X-ray chest PA", "X-ray", 40000), ("XR-LIMB", "X-ray limb (2 views)", "X-ray", 40000), ("USG-ABD", "Ultrasound abdomen", "Ultrasound", 120000),
+        ("USG-OBS", "Ultrasound obstetric", "Ultrasound", 120000), ("CT-HEAD", "CT head (plain)", "CT", 300000), ("ECG-12", "ECG 12-lead", "Cardiology", 20000),
+    ] {
+        db.exec(
+            "INSERT INTO order_concept (code, kind, name, category, price_paise) VALUES ($1,'imaging',$2,$3,$4) ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, category = EXCLUDED.category",
+            &p![code, name, cat, price],
+        )
+        .await?;
+    }
+    Ok(())
+}
+
+/// Services with prices, and medicines with stock (two batches each, one expiring soon). Additive only:
+/// prices and stock changed in the app are never overwritten.
+pub async fn seed_pharmacy_and_prices(db: &Db) -> ApiResult<()> {
+    let Some(f) = db.opt("SELECT id FROM facility WHERE code = 'FAC-01'", &[]).await? else { return Ok(()) };
+    let Some(store) = db.opt("SELECT id FROM app_user WHERE username = 'store.demo'", &[]).await? else { return Ok(()) };
+    let (fid, uid) = (f.s("id"), store.s("id"));
+    for (code, name, cat, price, auto) in [
+        ("ED-REG", "Emergency registration", "Registration", 10000, Some("Med1a")),
+        ("OPD-CONSULT", "OPD consultation", "Consultation", 30000, Some("Med2a")),
+        ("TELE-CONSULT", "Teleconsultation", "Consultation", 20000, Some("Med2d")),
+        ("WARD-DAY", "Ward bed (per day)", "Bed", 100000, None),
+        ("THEATRE", "Theatre charges", "Procedure", 500000, None),
+        ("DRESSING", "Dressing", "Procedure", 15000, None),
+        ("INJECTION", "Injection charge", "Procedure", 5000, None),
+    ] {
+        db.exec(
+            "INSERT INTO billable_service (facility_id, code, name, category, price_paise, auto_unit_code) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (facility_id, code) DO NOTHING",
+            &p![&fid, code, name, cat, price, auto],
+        )
+        .await?;
+    }
+    let today = chrono::Utc::now().date_naive();
+    for (code, name, strength, form, unit, price, reorder, qty) in [
+        ("PCM-500", "Paracetamol", "500 mg", "tablet", "tab", 200, 200.0, 1000.0),
+        ("AMOX-500", "Amoxicillin", "500 mg", "capsule", "cap", 600, 100.0, 500.0),
+        ("IBU-400", "Ibuprofen", "400 mg", "tablet", "tab", 300, 100.0, 400.0),
+        ("MET-500", "Metformin", "500 mg", "tablet", "tab", 300, 200.0, 600.0),
+        ("CEFTRI-1G", "Ceftriaxone", "1 g", "injection", "vial", 6000, 20.0, 60.0),
+        ("ONDAN-4", "Ondansetron", "4 mg", "injection", "amp", 1500, 20.0, 15.0),
+        ("NS-500", "Normal saline 0.9%", "500 ml", "infusion", "bottle", 3500, 50.0, 200.0),
+    ] {
+        let id = match db.opt("SELECT id FROM item WHERE facility_id = $1 AND code = $2", &p![&fid, code]).await? {
+            Some(r) => r.s("id"),
+            None => db
+                .one(
+                    "INSERT INTO item (facility_id, code, name, item_type, base_unit, reorder_level, price_paise, strength, form, created_by)
+                     VALUES ($1,$2,$3,'drug',$4,$5,$6,$7,$8,$9) RETURNING id",
+                    &p![&fid, code, name, unit, reorder, price, strength, form, &uid],
+                )
+                .await?
+                .s("id"),
+        };
+        if db.opt("SELECT 1 AS x FROM stock_batch WHERE item_id = $1", &p![&id]).await?.is_none() {
+            for (batch, exp, share) in [("SYN-A", today + chrono::Duration::days(45), 0.3), ("SYN-B", today + chrono::Duration::days(540), 0.7)] {
+                let q = (qty * share as f64).round();
+                let b = db
+                    .one(
+                        "INSERT INTO stock_batch (facility_id, item_id, batch_no, expiry_date, qty) VALUES ($1,$2,$3,$4,$5) RETURNING id",
+                        &p![&fid, &id, batch, exp.to_string(), q],
+                    )
+                    .await?;
+                db.exec(
+                    "INSERT INTO stock_txn (facility_id, item_id, batch_id, kind, qty, supplier, actor_id) VALUES ($1,$2,$3,'receipt',$4,'Synthetic supplier',$5)",
+                    &p![&fid, &id, b.s("id"), q, &uid],
+                )
+                .await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Sound-alike keys for patients registered before name phonetics existed.
+pub async fn backfill_phonetics(db: &Db) -> ApiResult<()> {
+    use mohan_core::records::phonetic;
+    for r in db.rows("SELECT id, given_name, family_name FROM patient WHERE given_name IS NOT NULL AND given_phonetic IS NULL LIMIT 5000", &[]).await? {
+        db.exec(
+            "UPDATE patient SET given_phonetic = $2, family_phonetic = $3 WHERE id = $1",
+            &p![r.s("id"), r.os("given_name").map(|g| phonetic(&g)), r.os("family_name").map(|f| phonetic(&f))],
         )
         .await?;
     }

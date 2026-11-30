@@ -15,6 +15,9 @@ pub fn age_text(p: &Value) -> String {
     }
 }
 
+/// True when the last search text was a full UHID whose check digit does not match (a typing mistake).
+pub static UHID_TYPO: GlobalSignal<bool> = Signal::global(|| false);
+
 /// Search as you type (after a short pause); `None` = query too short.
 pub fn use_patient_search(query: Signal<String>) -> Signal<Option<Vec<Value>>> {
     let mut results = use_signal(|| None::<Vec<Value>>);
@@ -32,6 +35,7 @@ pub fn use_patient_search(query: Signal<String>) -> Signal<Option<Vec<Value>>> {
             let path = format!("/v1/patients?q={}", encode(&q));
             if let Ok(r) = api::get(&path).await {
                 if query.peek().trim() == q {
+                    *UHID_TYPO.write() = r.flag("uhidTypo");
                     results.set(Some(r.arr("patients")));
                 }
             }
@@ -40,7 +44,7 @@ pub fn use_patient_search(query: Signal<String>) -> Signal<Option<Vec<Value>>> {
     results
 }
 
-fn encode(s: &str) -> String {
+pub fn encode(s: &str) -> String {
     s.bytes().map(|b| if b.is_ascii_alphanumeric() || b == b'-' { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
@@ -59,6 +63,7 @@ pub fn PatientSearchBox() -> Element {
             if open() {
                 if let Some(list) = results() {
                     div { class: "psearch-menu card", role: "listbox",
+                        if UHID_TYPO() { p { class: "small text-danger", "This UHID has a typing mistake (check digit)" } }
                         if list.is_empty() { p { class: "small muted", "No patient found" } }
                         for p in list.iter() {
                             {
@@ -66,7 +71,8 @@ pub fn PatientSearchBox() -> Element {
                                 rsx! {
                                     button { key: "{id}", class: "user-item", role: "option",
                                         onclick: move |_| { open.set(false); q.set(String::new()); ctx.go(Route::Patient(id.clone())); },
-                                        strong { {p.str_("label")} if p.flag("provisional") { " " span { class: "badge badge-warn", "PROV" } } }
+                                        strong { {p.str_("label")} if p.flag("provisional") { " " span { class: "badge badge-warn", "PROV" } }
+                                            if p.flag("soundsLike") { " " span { class: "badge badge-muted", title: "Spelt differently but sounds the same", "sounds like" } } }
                                         small { {format!("{} · {}, {}{}", p.str_("uhid"), p.str_("sex"), age_text(p),
                                             p.ostr("unitCode").map(|u| format!(" · now in {}", unit_name(&ctx, &u))).unwrap_or_default())} }
                                     }
@@ -118,6 +124,7 @@ pub fn PatientPage(id: String) -> Element {
     let mut err = use_signal(|| None::<String>);
     let mut editing = use_signal(|| false);
     let mut tick = use_signal(|| 0u64);
+    let mut tab = use_signal(|| "details".to_string());
     let _load = use_resource(move || async move {
         let _ = tick();
         match api::get(&format!("/v1/patients/{}", id_sig())).await {
@@ -148,7 +155,9 @@ pub fn PatientPage(id: String) -> Element {
                     span { class: "pt-meta", "UHID " strong { class: "code", {p.str_("uhid")} } }
                     span { class: "pt-meta", {format!("{}, {}", p.str_("sex"), age_text(&p))} }
                     if let Some(ph) = p.ostr("phone") { span { class: "pt-meta", "{ph}" } }
+                    crate::print::PrintButton { kind: "wristband".to_string(), data: p.clone() }
                 }
+                crate::chart::FlagBadges { flags: d.arr("flags") }
                 div { class: "pt-flags",
                     if let Some(v) = active.clone() {
                         {
@@ -173,6 +182,24 @@ pub fn PatientPage(id: String) -> Element {
                     }
                 }
             }
+            {
+                let can_chart = ctx.has("Med2a:chart.read") || ctx.has("Med2a:chart.write");
+                let tabs: Vec<(&str, &str)> = [("details", "Details"), ("chart", "Chart"), ("orders", "Orders"), ("forms", "Forms"), ("files", "Files"), ("bills", "Bills")]
+                    .into_iter().filter(|(k, _)| can_chart || matches!(*k, "details" | "bills")).collect();
+                rsx! {
+                    div { class: "tabs", role: "tablist",
+                        for (k, l) in tabs {
+                            button { key: "{k}", role: "tab", class: if tab() == k { "on" } else { "" }, aria_selected: tab() == k, onclick: move |_| tab.set(k.to_string()), "{l}" }
+                        }
+                    }
+                }
+            }
+            if tab() == "chart" { crate::chart::PatientChart { key: "c{id}", id: id.clone(), ondone: move |_| tick += 1 } }
+            if tab() == "orders" { crate::orders::PatientOrders { key: "o{id}", id: id.clone() } }
+            if tab() == "forms" { crate::forms::PatientForms { key: "f{id}", id: id.clone() } }
+            if tab() == "files" { crate::chart::PatientFiles { key: "a{id}", id: id.clone() } }
+            if tab() == "bills" { crate::billing::PatientBills { key: "b{id}", id: id.clone() } }
+            if tab() == "details" {
             div { class: "two-col",
                 div { class: "card",
                     div { class: "card-head",
@@ -213,6 +240,7 @@ pub fn PatientPage(id: String) -> Element {
                 PatientAppointments { p: p.clone(), items: d.arr("appointments") }
                 PatientLists { patient_id: p.str_("id"), lists: d.arr("lists"), ondone: move |_| tick += 1 }
                 }
+            }
             }
         }
     }
@@ -275,6 +303,17 @@ fn EditDetails(p: Value, ondone: EventHandler<bool>) -> Element {
     let mut kin_rel = f("kinRelation");
     let mut kin_ph = f("kinPhone");
     let mut verified = use_signal(|| !p.flag("provisional"));
+    let mut districts = use_signal(Vec::<String>::new);
+    // Districts already used for the chosen state (the list learns from registrations).
+    use_effect(move || {
+        let st = state.read().trim().to_string();
+        spawn(async move {
+            if st.is_empty() { districts.set(vec![]); return; }
+            if let Ok(r) = api::get(&format!("/v1/address/districts?state={}", encode(&st))).await {
+                districts.set(r.arr("districts").iter().filter_map(|d| d.as_str().map(String::from)).collect());
+            }
+        });
+    });
     let act = use_act();
     let (id, version, was_confirmed) = (p.str_("id"), p.int("version"), !p.flag("provisional"));
     let save = move |_| {
@@ -313,7 +352,18 @@ fn EditDetails(p: Value, ondone: EventHandler<bool>) -> Element {
             div { class: "inline-form", {text!("Phone ", phone, "")} }
             h4 { "Address" }
             div { class: "inline-form", {text!("House / street ", addr, "grow")} {text!("Village / city ", city, "grow")} }
-            div { class: "inline-form", {text!("District ", district, "grow")} {text!("State ", state, "grow")} {text!("PIN ", pin, "")} }
+            div { class: "inline-form",
+                label { "PIN " input { value: "{pin}", inputmode: "numeric", maxlength: 6, oninput: move |e| {
+                    let v = e.value();
+                    // A PIN code suggests the state when none is chosen yet.
+                    if state.read().is_empty() { if let Some(sname) = mohan_core::records::state_for_pin(&v) { state.set(sname.to_string()); } }
+                    pin.set(v);
+                } } }
+                label { class: "grow", "State " input { value: "{state}", list: "mohan-states", oninput: move |e| state.set(e.value()) } }
+                label { class: "grow", "District " input { value: "{district}", list: "mohan-districts", oninput: move |e| district.set(e.value()) } }
+                datalist { id: "mohan-states", for st in mohan_core::records::INDIAN_STATES.iter() { option { key: "{st}", value: "{st}" } } }
+                datalist { id: "mohan-districts", for d in districts.read().iter() { option { key: "{d}", value: "{d}" } } }
+            }
             h4 { "IDs " Info { text: "ABHA: the 14-digit Ayushman Bharat Health Account number. Another ID: e.g. ration card or employee ID.".to_string() } }
             div { class: "inline-form", {text!("ABHA number ", abha, "grow")} {text!("Other ID type ", oid_t, "")} {text!("Number ", oid_v, "")} }
             h4 { "Next of kin" }

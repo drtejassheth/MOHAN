@@ -64,12 +64,22 @@ pub fn store_remove(name: &str) {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
+fn filter_name(file_name: &str) -> &'static str {
+    match file_name.rsplit('.').next().unwrap_or("") {
+        "radha" => "RADHA share file",
+        "csv" => "CSV spreadsheet",
+        "json" => "JSON file",
+        _ => "File",
+    }
+}
+
 /// Save a text file for the user. Desktop: a save dialog; Ok(None) if they cancel.
 /// Web: the browser downloads it; Ok(Some("Downloads")).
 pub async fn save_text_file(title: &str, file_name: &str, text: &str) -> Result<Option<String>, String> {
     #[cfg(not(target_arch = "wasm32"))]
     {
-        let Some(h) = rfd::AsyncFileDialog::new().set_title(title).set_file_name(file_name).add_filter("RADHA share file", &["radha"]).save_file().await else {
+        let Some(h) = rfd::AsyncFileDialog::new().set_title(title).set_file_name(file_name).add_filter(filter_name(file_name), &[file_name.rsplit('.').next().unwrap_or("txt")]).save_file().await else {
             return Ok(None);
         };
         h.write(text.as_bytes()).await.map_err(|e| e.to_string())?;

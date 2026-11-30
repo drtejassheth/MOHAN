@@ -13,7 +13,7 @@ use std::collections::HashMap;
 /// Subdivisions with working screens (some delivered ahead of their catalogue phase).
 /// Every Medical section now has working patient screens (ED board, queue, or ward view).
 pub const IMPLEMENTED: &[&str] = &[
-    "Adm3a", "Adm3c", "Adm3d", "Adm4a", "Edu3d",
+    "Adm1a", "Adm1b", "Adm1c", "Adm2a", "Adm2b", "Adm3a", "Adm3b", "Adm3c", "Adm3d", "Adm4a", "Adm4b", "Adm4c", "Adm4d", "Edu3d",
     "Med1a", "Med1b", "Med1c", "Med1d", "Med2a", "Med2b", "Med2c", "Med2d",
     "Med3a", "Med3b", "Med3c", "Med3d", "Med4a", "Med4b", "Med4c", "Med4d",
 ];
@@ -103,6 +103,7 @@ pub fn Home() -> Element {
                     div { strong { {notes.read().len().to_string()} } span { "Alerts" } }
                 }
             }
+            Tour {}
             if ctx.has("Med1a:episode.register") {
                 button { class: "card quick-arrival", onclick: move |_| ctx.go(Route::Arrival),
                     span { class: "quick-plus", aria_hidden: "true", "+" }
@@ -268,6 +269,10 @@ pub fn SubdivisionView(code: String) -> Element {
                     }
                 }
             }
+            if code == "Med4a" && has("Med4a:lab.work") { crate::orders::LabWorklist {} }
+            if code == "Med4b" && has("Med4b:imaging.work") { crate::orders::ImagingWorklist {} }
+            if code == "Med3b" && (has("Med3b:theatre.schedule") || can_view_queue) { crate::theatre::TheatreList {} }
+            if code.starts_with("Med") && has("Med2a:chart.write") { crate::admin::SectionTodos { key: "todo-{code}", code: code.clone() } }
             if code.starts_with("Med3") && can_view_queue {
                 crate::wards::WardView { key: "ward-{code}", code: code.clone() }
             }
@@ -278,7 +283,19 @@ pub fn SubdivisionView(code: String) -> Element {
             if code == "Adm3d" && has("Adm3d:audit.read") { AuditScreen {} }
             if code == "Adm3a" { BreakGlassScreen {} }
             if code == "Med2a" && has("Med2a:radha.read") { crate::radha::RadhaRecords { can_import: has("Med2a:radha.import") } }
-            if code == "Med2a" { ChartLookup {} }
+            if code == "Adm3a" && has("Adm3a:user.manage") { crate::admin::UsersScreen {} }
+            if code == "Adm3a" { ChartLookup {} }
+            if code == "Adm3b" && has("Adm3b:fhir.export") { crate::admin::IntegrationsScreen {} }
+            if code == "Adm1a" && has("Adm1a:message.send") { crate::admin::RemindersScreen {} }
+            if code == "Adm1b" { crate::forms::QuickEntry {} }
+            if code == "Adm1c" { crate::admin::StaffScreen {} }
+            if code == "Adm2a" && has("Adm2a:bill.manage") { crate::billing::BillsScreen { payments: false } crate::billing::PriceList {} }
+            if code == "Adm2b" && has("Adm2b:payment.take") { crate::billing::BillsScreen { payments: true } }
+            if code == "Adm4b" && (has("Adm4c:stock.manage") || has("Adm4a:item.read")) { crate::stock::ReorderScreen {} }
+            if code == "Adm4c" && (has("Adm4c:stock.manage") || has("Adm4a:item.read") || has("Adm4d:dispense")) { crate::stock::StockScreen {} }
+            if code == "Adm4d" && has("Adm4d:dispense") { crate::orders::PharmacyQueue {} }
+            if code == "Adm4d" && has("Adm4c:stock.manage") { crate::stock::IssueForm {} }
+            if code == "Adm4d" && has("Adm4d:dispense") { crate::stock::ReactionsList {} }
             if code == "Adm3c" && has("Adm3c:outbox.read") { OutboxScreen {} }
             if code == "Med1a" && has("Med1a:board.view") { EdBoard { can_register: has("Med1a:episode.register"), unit: None } }
             if code == "Med1b" && has("Med1a:board.view") { EdBoard { can_register: has("Med1a:episode.register"), unit: Some("Med1b".to_string()) } TraumaReference {} }
@@ -654,7 +671,7 @@ fn ChartLookup() -> Element {
     let mut out = use_signal(|| None::<String>);
     rsx! {
         div { class: "card",
-            h3 { "Patient Chart " Info { text: "Access-policy check only — no clinical content yet.".to_string() } }
+            h3 { "Break-glass check " Info { text: "Tests chart access for a patient reference (for example after a break-glass grant).".to_string() } }
             div { class: "inline-form",
                 label { "Patient ref " input { value: "{pref}", placeholder: "PT-SYN-0001", oninput: move |e| pref.set(e.value()) } }
                 button { class: "btn", disabled: pref.read().is_empty(), onclick: move |_| { spawn(async move {
@@ -707,6 +724,36 @@ fn OutboxScreen() -> Element {
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+/// First-use tour (features modelled on the OpenMRS onboarding app): five steps, dismissed once per device.
+#[component]
+fn Tour() -> Element {
+    let mut step = use_signal(|| if crate::platform::store_read("tour_done").is_some() { None } else { Some(0usize) });
+    const STEPS: &[(&str, &str)] = &[
+        ("Arrival", "Press + Arrival once when a patient comes in: name, section and complaint. The visit, queue token, ED episode and fees follow automatically."),
+        ("Find patient", "The search box at the top finds by name (even spelt differently), UHID, ABHA or phone. A mistyped UHID is caught by its check digit."),
+        ("Patient page", "Tabs hold the chart (vitals, notes, allergies, problems), orders, forms, files and bills. Alerts show on the banner."),
+        ("Departments", "Each department on the left is one page; its sections are tabs — lab, radiology, pharmacy, theatre, billing and stores each have their work list there."),
+        ("Reports", "Reports shows the hospital's figures and finds groups of patients; Integrations exports FHIR bundles and monthly DHIS2 figures."),
+    ];
+    let Some(i) = step() else { return rsx! {} };
+    let (title, text) = STEPS[i.min(STEPS.len() - 1)];
+    let done = move |_| { crate::platform::store_write("tour_done", "1"); step.set(None); };
+    rsx! {
+        div { class: "card tour", role: "note",
+            div { class: "card-head",
+                strong { {format!("Quick tour {}/{} · {title}", i + 1, STEPS.len())} }
+                button { class: "link small", onclick: done, "Skip" }
+            }
+            p { "{text}" }
+            div { class: "actions",
+                if i > 0 { button { class: "btn btn-sm", onclick: move |_| step.set(Some(i - 1)), "Back" } }
+                if i + 1 < STEPS.len() { button { class: "btn btn-primary btn-sm", onclick: move |_| step.set(Some(i + 1)), "Next" } }
+                else { button { class: "btn btn-primary btn-sm", onclick: move |_| { crate::platform::store_write("tour_done", "1"); step.set(None); }, "Done" } }
             }
         }
     }

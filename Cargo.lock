@@ -3846,6 +3846,7 @@ dependencies = [
 name = "mohan-desktop"
 version = "0.3.0"
 dependencies = [
+ "base64 0.22.1",
  "chrono",
  "dioxus",
  "gloo-timers",

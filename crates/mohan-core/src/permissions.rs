@@ -6,6 +6,19 @@ pub const PERMISSIONS: &[(&str, &str)] = &[
     ("Adm1a:patient.read", "Find patients and view their details and visits"),
     ("Adm1a:patient.edit", "Edit patient details and confirm identity"),
     ("Adm1a:appointment.manage", "Book, reschedule, cancel and check in appointments"),
+    ("Adm1a:message.send", "Send appointment and follow-up reminders to patients"),
+    // Adm1c — rosters and staff credentials
+    ("Adm1c:staff.manage", "Keep staff credentials and the duty roster"),
+    // Adm2 — finance
+    ("Adm2a:bill.manage", "Add charges, discounts and set prices on patient bills"),
+    ("Adm2b:payment.take", "Take payments and print receipts"),
+    // Adm3a/b — users, integrations, reports
+    ("Adm3a:user.manage", "Add users and change their roles"),
+    ("Adm3b:fhir.export", "Export a patient's record as a FHIR bundle; send monthly figures"),
+    ("Adm3d:report.view", "View hospital reports and find groups of patients"),
+    // Adm4 — stores and pharmacy
+    ("Adm4c:stock.manage", "Receive stock, count stock, issue stock to sections"),
+    ("Adm4d:dispense", "Dispense prescriptions from the pharmacy"),
     // Med3a — wards
     ("Med3a:bed.configure", "Set up bed types and beds in wards"),
     // Adm3a — identity & access
@@ -22,6 +35,11 @@ pub const PERMISSIONS: &[(&str, &str)] = &[
     ("Adm4a:item.create", "Create item master records"),
     // Med2a — clinical chart (Phase 2 placeholder; used to exercise break-glass policy)
     ("Med2a:chart.read", "Read clinical chart of assigned patients"),
+    ("Med2a:chart.write", "Record vitals, allergies, problems, notes, forms and files in the chart"),
+    ("Med2a:order.place", "Order lab tests, imaging and medicines"),
+    ("Med3b:theatre.schedule", "Schedule operations and run the theatre list"),
+    ("Med4a:lab.work", "Collect samples and enter lab results"),
+    ("Med4b:imaging.work", "Perform imaging and enter reports"),
     ("Med2a:radha.import", "Import a patient's records shared from the RADHA app (.radha file + share code)"),
     ("Med2a:radha.read", "View imported RADHA patient records"),
     ("Med2a:radha.edit", "Correct imported RADHA records and send an updated file back to the patient"),
@@ -43,6 +61,7 @@ pub const PERMISSIONS: &[(&str, &str)] = &[
     // Edu3d — clinical content governance
     ("Edu3d:content.read", "Read the clinical protocol registry"),
     ("Edu3d:content.approve", "Approve or retire clinical protocol versions"),
+    ("Edu3d:form.design", "Design and publish clinical forms"),
 ];
 
 /// Permissions a break-glass grant may temporarily confer (clinical read only).

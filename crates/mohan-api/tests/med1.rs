@@ -64,7 +64,8 @@ async fn registers_unknown_patient_with_alias_and_idempotent_replay() {
     let b = t.env.call(Some(t.t("front.demo")), "POST", "/v1/ed/episodes", Some(body), &key).await;
     assert_eq!(a.status, 201);
     assert!(regex::Regex::new(r"^Unknown female \d{4}$").unwrap().is_match(a.body["alias"].as_str().unwrap()));
-    assert!(regex::Regex::new(r"^FAC-01-\d{2}-\d{6}$").unwrap().is_match(a.body["uhid"].as_str().unwrap()));
+    assert!(regex::Regex::new(r"^FAC-01-\d{2}-\d{6}-\d$").unwrap().is_match(a.body["uhid"].as_str().unwrap()));
+    assert_eq!(mohan_core::records::uhid_check(a.body["uhid"].as_str().unwrap()), Some(true));
     assert_eq!(b.body["episodeId"], a.body["episodeId"]);
     let d = t.detail(&id(&a.body)).await;
     assert_eq!(d["patient"]["nameKnown"], false);

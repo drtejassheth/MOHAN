@@ -134,7 +134,7 @@ struct NewPatient {
 async fn insert_patient(q: &Tx<'_>, ctx: &Ctx, b: &Register, arrival_at: &str) -> ApiResult<NewPatient> {
     let fac = q.one("SELECT code FROM facility WHERE id = $1", &p![&ctx.facility_id]).await?;
     let yy = &arrival_at[2..4];
-    let uhid = format!("{}-{yy}-{:06}", fac.s("code"), next_seq(q, &ctx.facility_id, "uhid").await?);
+    let uhid = mohan_core::records::uhid_with_check(&format!("{}-{yy}-{:06}", fac.s("code"), next_seq(q, &ctx.facility_id, "uhid").await?));
     let alias = if b.known {
         None
     } else {
@@ -144,10 +144,12 @@ async fn insert_patient(q: &Tx<'_>, ctx: &Ctx, b: &Register, arrival_at: &str) -
     let patient = q
         .one(
             "INSERT INTO patient (org_id, registered_facility_id, uhid, name_known, given_name, family_name, alias, sex_admin,
-               age_estimate_years, age_is_estimate, phone, is_provisional, created_by)
-             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true,$12) RETURNING id",
+               age_estimate_years, age_is_estimate, phone, is_provisional, created_by, given_phonetic, family_phonetic)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true,$12,$13,$14) RETURNING id",
             &p![&ctx.org_id, &ctx.facility_id, &uhid, b.known, b.given_name.clone(), b.family_name.clone(), alias.clone(), &b.sex_admin,
-                b.age_years, b.age_is_estimate, b.phone.clone(), &ctx.user.id],
+                b.age_years, b.age_is_estimate, b.phone.clone(), &ctx.user.id,
+                b.given_name.as_deref().map(mohan_core::records::phonetic).filter(|k| !k.is_empty()),
+                b.family_name.as_deref().map(mohan_core::records::phonetic).filter(|k| !k.is_empty())],
         )
         .await?;
     Ok(NewPatient { id: patient.s("id"), uhid, alias })

@@ -208,10 +208,25 @@ async fn book(State(st): St, Extension(ctx): Cx, body: Result<Body_<Book>, ApiEr
         )
         .await?;
     let id = a.s("id");
+    remind(&q, &ctx, &b.patient_id, &id, &b.unit_code, t).await?;
     append_audit(&q, &Audit::new("appointment.book", "success").by(&ctx).resource("appointment", &id)
         .details(json!({ "unit": b.unit_code, "startsAt": start }))).await?;
     q.commit().await?;
     Ok(created(json!({ "id": id, "startsAt": start, "status": "scheduled" })))
+}
+
+/// Queue a reminder for the day before (09:00 India time), if the patient has a phone number.
+async fn remind(q: &Tx<'_>, ctx: &Ctx, patient_id: &str, appointment_id: &str, unit: &str, t: chrono::DateTime<chrono::Utc>) -> ApiResult<()> {
+    let pt = q.one(&format!("SELECT p.phone, {PATIENT_LABEL} AS label FROM patient p WHERE p.id = $1"), &p![patient_id]).await?;
+    let Some(phone) = pt.os("phone") else { return Ok(()) };
+    let local = t + chrono::Duration::minutes(330);
+    let fac = q.one("SELECT name FROM facility WHERE id = $1", &p![&ctx.facility_id]).await?;
+    let text = format!(
+        "Reminder: {} has an appointment at {} ({}) on {}. Please bring this message and any old reports.",
+        pt.s("label"), fac.s("name"), mohan_core::subdivision_name(unit), local.format("%d %b %Y, %I:%M %p")
+    );
+    crate::modules::messages::queue_message(q, ctx, patient_id, &phone, "appointment", Some(appointment_id), &text,
+        crate::modules::messages::day_before_9am(&local.date_naive().to_string())).await
 }
 
 async fn load(q: &Tx<'_>, ctx: &Ctx, id: &str, version: i64) -> ApiResult<serde_json::Value> {
@@ -269,6 +284,8 @@ async fn reschedule(State(st): St, Extension(ctx): Cx, Path(id): Path<String>, b
         &p![&id, &start, duration, provider],
     )
     .await?;
+    crate::modules::messages::cancel_for(&q, &id).await?;
+    remind(&q, &ctx, &a.s("patient_id"), &id, &a.s("unit_code"), t).await?;
     append_audit(&q, &Audit::new("appointment.reschedule", "success").by(&ctx).resource("appointment", &id).details(json!({ "startsAt": start }))).await?;
     q.commit().await?;
     Ok(ok(json!({ "id": id, "startsAt": start, "version": a.i("version") + 1 })))
@@ -295,6 +312,7 @@ async fn cancel(State(st): St, Extension(ctx): Cx, Path(id): Path<String>, body:
         return Err(ApiError::unprocessable("invalid_transition", "Only an open booking can be cancelled"));
     }
     q.exec("UPDATE appointment SET status = 'cancelled', cancel_reason = $2, version = version + 1 WHERE id = $1", &p![&id, &reason]).await?;
+    crate::modules::messages::cancel_for(&q, &id).await?;
     append_audit(&q, &Audit::new("appointment.cancel", "success").by(&ctx).resource("appointment", &id).reason(Some(reason))).await?;
     q.commit().await?;
     Ok(ok(json!({ "id": id, "status": "cancelled", "version": a.i("version") + 1 })))

@@ -23,6 +23,8 @@ pub enum Route {
     BedSetup,
     Lists,
     List(String),
+    Forms,
+    Reports,
 }
 
 /// Shared application state, provided at the root.
@@ -437,7 +439,7 @@ fn Shell() -> Element {
     let active_ring: Option<String> = match &route {
         Route::Ring(c) => Some(c.clone()),
         Route::Sub(c) => Some(c[..3].to_string()),
-        Route::Home | Route::Visits | Route::Appointments | Route::Lists | Route::List(_) => None,
+        Route::Home | Route::Visits | Route::Appointments | Route::Lists | Route::List(_) | Route::Forms | Route::Reports => None,
         _ => Some("Med".into()),
     };
     let display = me["user"].str_("displayName");
@@ -505,6 +507,16 @@ fn Shell() -> Element {
                         span { class: "nav-icon", "☰" } "Lists"
                     }
                 }
+                if ctx.has("Med2a:chart.write") || ctx.has("Edu3d:form.design") {
+                    button { class: if route == Route::Forms { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(Route::Forms),
+                        span { class: "nav-icon", "✎" } "Forms"
+                    }
+                }
+                if ctx.has("Adm3d:report.view") {
+                    button { class: if route == Route::Reports { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(Route::Reports),
+                        span { class: "nav-icon", "▤" } "Reports"
+                    }
+                }
                 div { class: "nav-section", "Rings" }
                 for r in rings.iter() {
                     {
@@ -554,6 +566,8 @@ fn Shell() -> Element {
                     Route::BedSetup => rsx! { crate::wards::BedSetup {} },
                     Route::Lists => rsx! { crate::lists::ListsPage {} },
                     Route::List(id) => rsx! { crate::lists::ListPage { key: "{id}", id: id } },
+                    Route::Forms => rsx! { crate::forms::FormsPage {} },
+                    Route::Reports => rsx! { crate::admin::ReportsPage {} },
                     Route::Ring(c) => rsx! { RingView { code: c } },
                     Route::Sub(c) => rsx! { SubdivisionView { key: "{c}", code: c } },
                     Route::Episode(id) => rsx! { EpisodeView { key: "{id}", id: id } },
