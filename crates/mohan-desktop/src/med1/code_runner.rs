@@ -7,7 +7,7 @@ use crate::med1::common::*;
 use dioxus::prelude::*;
 use mohan_core::clinical::*;
 use serde_json::{Value, json};
-use std::time::Instant;
+use web_time::Instant;
 
 fn kind_label(k: &str) -> &'static str {
     match k {
@@ -45,18 +45,17 @@ fn describe(e: &Value) -> String {
     }
 }
 
-fn pending_path(id: &str) -> std::path::PathBuf {
-    api::data_dir().join(format!("code-{id}-pending.json"))
+fn pending_name(id: &str) -> String {
+    format!("code-{id}-pending.json")
 }
 fn load_pending(id: &str) -> Vec<Value> {
-    std::fs::read_to_string(pending_path(id)).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+    crate::platform::store_read(&pending_name(id)).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
 }
 fn save_pending(id: &str, evs: &[Value]) {
-    let p = pending_path(id);
     if evs.is_empty() {
-        let _ = std::fs::remove_file(p);
+        crate::platform::store_remove(&pending_name(id));
     } else {
-        let _ = std::fs::write(p, serde_json::to_string(evs).unwrap_or_default());
+        crate::platform::store_write(&pending_name(id), &serde_json::to_string(evs).unwrap_or_default());
     }
 }
 
@@ -127,7 +126,7 @@ pub fn CodeRunner(id: Option<String>, practice: Option<String>) -> Element {
     use_future(move || async move {
         let mut n = 0u64;
         loop {
-            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+            crate::platform::sleep(std::time::Duration::from_millis(500)).await;
             tick += 1;
             n += 1;
             if live && n % 6 == 0 {

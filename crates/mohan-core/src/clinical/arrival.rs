@@ -20,7 +20,9 @@ pub fn mlc_suggestion(presentation: &str, complaint: &str, known: bool) -> Optio
     if word("assault") || word("assaulted") || word("stab") || word("stabbed") || word("stabbing") || word("beaten") || has("violence") {
         return Some("Assault / violence");
     }
-    if word("rta") || has("road traffic") || has("road accident") || has("hit by") || word("collision") || has("two-wheeler") || has("two wheeler") || has("vehicle") {
+    if word("rta") || has("road traffic") || has("road accident") || has("hit by") || word("collision") || has("two-wheeler") || has("two wheeler") || has("vehicle")
+        || ["scooter", "motorcycle", "motorbike", "bike", "car", "bus", "truck", "auto", "rickshaw"].iter().any(|w| word(w))
+    {
         return Some("Road traffic injury");
     }
     if has("fall from height") || has("fell from") || has("fall from") {
@@ -57,6 +59,7 @@ mod tests {
         assert_eq!(mlc_suggestion("medical", "Suspected organophosphate poisoning", true), Some("Poisoning"));
         assert_eq!(mlc_suggestion("burn", "Kitchen flame burn", true), Some("Burns (any)"));
         assert_eq!(mlc_suggestion("trauma", "Fell from roof, back pain", true), Some("Fall from height"));
+        assert_eq!(mlc_suggestion("trauma", "Fall from scooter, wrist pain", true), Some("Road traffic injury"));
         assert_eq!(mlc_suggestion("medical", "Chest pain", false), Some("Unknown / brought dead"));
     }
 

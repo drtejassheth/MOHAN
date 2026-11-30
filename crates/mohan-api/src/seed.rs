@@ -86,7 +86,7 @@ pub const DEV_USERS: &[(&str, &str, &[(&str, &str)])] = &[
 ];
 
 async fn dev_hash() -> String {
-    tokio::task::spawn_blocking(|| hash_password(DEV_PASSWORD)).await.expect("hash task")
+    crate::blocking(|| hash_password(DEV_PASSWORD)).await
 }
 
 /// Register every clinical content version from the shared registry (approval state is never overwritten).

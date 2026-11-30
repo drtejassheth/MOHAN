@@ -12,6 +12,7 @@ use serde::Serialize;
 use serde_json::Value;
 use std::future::Future;
 use std::pin::Pin;
+#[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -194,6 +195,7 @@ impl OutboxRelay {
     }
 
     /// Run the relay forever on an interval (spawned by the server).
+    #[cfg(not(target_arch = "wasm32"))]
     pub fn start(self: Arc<Self>, interval_ms: u64) -> tokio::task::JoinHandle<()> {
         tokio::spawn(async move {
             let mut tick = tokio::time::interval(std::time::Duration::from_millis(interval_ms));

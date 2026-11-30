@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MOHAN</title>
+  <meta name="color-scheme" content="dark light">
+  <style>
+    html, body { margin: 0; background: #050912; color: #e2e8f0; font-family: system-ui, sans-serif; }
+    #boot { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; }
+    #main:not(:empty) + #boot { display: none; }
+    #boot b { display: block; font-size: 28px; letter-spacing: .28em; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+  <div id="main"></div><div id="boot"><div><b>MOHAN</b>Opening…</div></div>
+  <script type="module">
+    import init from "./mohan-desktop.js";
+    init({ module_or_path: "./mohan-desktop_bg.wasm" });
+  </script>
+</body>
+</html>

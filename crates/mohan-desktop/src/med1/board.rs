@@ -47,7 +47,7 @@ pub fn EdBoard(can_register: bool, filter: Option<String>) -> Element {
     });
     use_future(move || async move {
         loop {
-            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+            crate::platform::sleep(std::time::Duration::from_secs(15)).await;
             tick += 1;
         }
     });

@@ -13,13 +13,7 @@ serde_json.workspace = true
 uuid.workspace = true
 chrono.workspace = true
 regex.workspace = true
-tokio.workspace = true
-axum = "0.8"
-tokio-postgres = "0.7"
-deadpool-postgres = "0.14"
-postgres-types = "0.2"
 bytes = "1"
-postgresql_embedded = { version = "0.22", features = ["tokio"] }
 sha2 = "0.10"
 hex = "0.4"
 base64 = "0.22"
@@ -29,7 +23,31 @@ aes-gcm = "0.10"
 flate2 = "1"
 subtle = "2"
 tracing = "0.1"
+web-time = "1"
+tower = { version = "0.5", features = ["util"] }
+
+# Server on a computer: PostgreSQL over the network (or an embedded development server), HTTP via axum.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+tokio.workspace = true
+axum = "0.8"
+tokio-postgres = "0.7"
+deadpool-postgres = "0.14"
+postgres-types = "0.2"
+postgresql_embedded = { version = "0.22", features = ["tokio"] }
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+
+# Server inside the browser (static Hugging Face Space): PGlite database, requests handled in-process.
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+tokio = { version = "1", default-features = false, features = ["rt", "sync", "macros"] }
+axum = { version = "0.8", default-features = false, features = ["json", "query", "form", "original-uri", "matched-path"] }
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+gloo-timers = { version = "0.3", features = ["futures"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+getrandom = { version = "0.2", features = ["js"] }
+uuid = { workspace = true, features = ["js"] }
+chrono = { workspace = true, features = ["wasmbind"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

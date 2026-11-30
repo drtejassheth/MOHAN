@@ -4,13 +4,19 @@ mod api;
 mod app;
 mod icons;
 mod med1;
+mod platform;
 mod radha;
 mod screens;
 mod smoke;
 
-use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
-
+#[cfg(target_arch = "wasm32")]
 fn main() {
+    dioxus::launch(app::App);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn main() {
+    use dioxus::desktop::{Config, LogicalSize, WindowBuilder};
     let window = WindowBuilder::new()
         .with_title("MOHAN")
         .with_inner_size(LogicalSize::new(1366.0, 768.0))

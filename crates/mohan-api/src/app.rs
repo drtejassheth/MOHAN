@@ -19,13 +19,20 @@ use mohan_core::{PERMISSIONS, QueueAccess, queue_permission, ring_catalog_versio
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use std::sync::Arc;
-use std::time::Instant;
+use std::sync::atomic::{AtomicBool, Ordering};
+use web_time::Instant;
 
 #[derive(Clone)]
 pub struct AppState {
     pub db: Db,
     /// DEVELOPMENT ONLY: password-free sign-in (`/v1/auth/open`). Off unless the server turns it on.
-    pub open_access: bool,
+    pub open_access: Arc<AtomicBool>,
+}
+
+impl AppState {
+    pub fn open(&self) -> bool {
+        self.open_access.load(Ordering::Relaxed)
+    }
 }
 
 pub type St = State<AppState>;
@@ -131,7 +138,7 @@ pub fn build_app(db: Db) -> Router {
 
 /// The API; `open_access` additionally allows password-free development sign-in.
 pub fn build_app_with(db: Db, open_access: bool) -> Router {
-    let st = AppState { db, open_access };
+    let st = AppState { db, open_access: Arc::new(AtomicBool::new(open_access)) };
     let api = Router::new()
         .route("/v1/health", get(health))
         .route("/v1/auth/facilities", get(facilities))
@@ -181,7 +188,7 @@ async fn health(State(st): St) -> Response {
 
 async fn facilities(State(st): St) -> ApiResult<Response> {
     let rows = st.db.rows("SELECT code, name FROM facility ORDER BY code", &[]).await?;
-    Ok(ok(json!({ "facilities": rows, "identityProvider": IDENTITY_PROVIDER, "openAccess": st.open_access })))
+    Ok(ok(json!({ "facilities": rows, "identityProvider": IDENTITY_PROVIDER, "openAccess": st.open() })))
 }
 
 #[derive(serde::Deserialize)]
@@ -199,7 +206,7 @@ struct OpenBody {
 }
 
 fn require_open(st: &AppState) -> ApiResult<()> {
-    if st.open_access { Ok(()) } else { Err(ApiError::not_found("Route")) }
+    if st.open() { Ok(()) } else { Err(ApiError::not_found("Route")) }
 }
 
 /// DEVELOPMENT ONLY: who can be chosen on the password-free sign-in.

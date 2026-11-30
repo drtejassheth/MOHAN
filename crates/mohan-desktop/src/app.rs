@@ -50,18 +50,14 @@ pub async fn refresh_me(ctx: Ctx) {
     }
 }
 
-fn settings_path() -> std::path::PathBuf {
-    api::data_dir().join("settings.json")
-}
-
 fn read_settings() -> Value {
-    std::fs::read_to_string(settings_path()).ok().and_then(|s| serde_json::from_str::<Value>(&s).ok()).filter(|v| v.is_object()).unwrap_or_else(|| serde_json::json!({}))
+    crate::platform::store_read("settings.json").and_then(|s| serde_json::from_str::<Value>(&s).ok()).filter(|v| v.is_object()).unwrap_or_else(|| serde_json::json!({}))
 }
 
 fn save_setting(key: &str, value: Value) {
     let mut s = read_settings();
     s[key] = value;
-    let _ = std::fs::write(settings_path(), s.to_string());
+    crate::platform::store_write("settings.json", &s.to_string());
 }
 
 fn read_theme() -> String {
@@ -123,7 +119,7 @@ pub fn App() -> Element {
     use_future(move || async move {
         loop {
             api::poll_health().await;
-            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+            crate::platform::sleep(std::time::Duration::from_secs(5)).await;
         }
     });
 
@@ -201,7 +197,7 @@ fn Clock() -> Element {
     let mut now = use_signal(api::now_ist);
     use_future(move || async move {
         loop {
-            tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+            crate::platform::sleep(std::time::Duration::from_secs(15)).await;
             now.set(api::now_ist());
         }
     });
@@ -233,7 +229,7 @@ pub fn StatusPill() -> Element {
     }
     let degraded = s.health["status"] == "degraded";
     let ob = &s.health["outbox"];
-    let db = if s.health["database"]["kind"] == "embedded" { "dev DB" } else { "DB" };
+    let db = match s.health["database"]["kind"].as_str() { Some("embedded") => "dev DB", Some("browser") => "this browser", _ => "DB" };
     let sync = fmt_time(s.last_ok_at.as_deref()).rsplit(", ").next().unwrap_or("").to_string();
     let queue = if ob.is_object() {
         let dead = ob.int("deadLettered");
@@ -267,7 +263,7 @@ fn Opening() -> Element {
                     p { class: "alert alert-error", role: "alert", "Could not open MOHAN: {e}" }
                     button { class: "btn btn-primary", onclick: move |_| { spawn(async move { open_sign_in(ctx, DEFAULT_OPEN_USER).await; }); }, "Try again" }
                 } else {
-                    p { class: "muted", if STATUS.read().connected { "Opening…" } else { "Waiting for the MOHAN server to start…" } }
+                    p { class: "muted", if STATUS.read().connected { "Opening…" } else if crate::platform::WEB { "Preparing your hospital in this browser…" } else { "Waiting for the MOHAN server to start…" } }
                 }
             }
         }

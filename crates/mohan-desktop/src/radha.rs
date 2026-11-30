@@ -199,13 +199,12 @@ pub fn RadhaRecordView(id: String) -> Element {
     let send_back = move |_| {
         spawn(async move {
             let Some(x) = act.run(None, api::post(&format!("/v1/radha/records/{}/export", id_sig()), json!({}))).await else { return };
-            let Some(h) = rfd::AsyncFileDialog::new().set_title("Save the file for the patient").set_file_name(x.str_("fileName")).add_filter("RADHA share file", &["radha"]).save_file().await else {
-                let mut e = act.err;
-                e.set(Some("Not saved: no file chosen. Press Send back again when ready.".into()));
-                return;
-            };
-            match h.write(x.str_("file").as_bytes()).await {
-                Ok(()) => sent.set(Some((x.str_("code"), h.path().display().to_string()))),
+            match crate::platform::save_text_file("Save the file for the patient", &x.str_("fileName"), &x.str_("file")).await {
+                Ok(Some(where_)) => sent.set(Some((x.str_("code"), where_))),
+                Ok(None) => {
+                    let mut e = act.err;
+                    e.set(Some("Not saved: no file chosen. Press Send back again when ready.".into()));
+                }
                 Err(e) => {
                     let mut er = act.err;
                     er.set(Some(format!("Could not save the file: {e}")));

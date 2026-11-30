@@ -47,6 +47,7 @@ impl ApiError {
     }
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 impl From<tokio_postgres::Error> for ApiError {
     fn from(e: tokio_postgres::Error) -> Self {
         let pg_code = e.code().map(|c| c.code().to_string());

@@ -1,24 +1,24 @@
-//! HTTP client for the MOHAN API. The bearer token lives only in this process's memory — it is never
-//! written to disk and never reaches the web view's JavaScript (the UI is Rust; the web view only renders).
+//! Client for the MOHAN API. Desktop: HTTP to the MOHAN server. Web (static Space): the same requests go to
+//! MOHAN's server compiled into the page. The bearer token lives only in memory — never written to disk.
 use dioxus::prelude::*;
 use serde_json::{Value, json};
-use std::sync::{LazyLock, RwLock};
+use std::sync::RwLock;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::LazyLock;
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 static TOKEN: RwLock<Option<String>> = RwLock::new(None);
 
+#[cfg(not(target_arch = "wasm32"))]
 static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(|| {
-    reqwest::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .user_agent(format!("mohan-desktop/{}", env!("CARGO_PKG_VERSION")))
-        .build()
-        .expect("http client")
+    let b = reqwest::Client::builder();
+    let b = b.timeout(Duration::from_secs(15)).user_agent(format!("mohan-desktop/{}", env!("CARGO_PKG_VERSION")));
+    b.build().expect("http client")
 });
 
-pub fn api_base() -> String {
-    let raw = std::env::var("MOHAN_API_URL").unwrap_or_else(|_| "http://127.0.0.1:4310".into());
-    raw.trim_end_matches('/').to_string()
-}
+#[cfg(not(target_arch = "wasm32"))]
+pub use crate::platform::api_base;
 
 /// Connection status shown in the top bar (polled every 5 s).
 #[derive(Clone, Debug, PartialEq, Default)]
@@ -73,29 +73,50 @@ fn mark_disconnected(err: String) {
     s.error = Some(err);
 }
 
-async fn send(method: reqwest::Method, path: &str, body: Option<Value>, idem: Option<&str>, auth: bool) -> ApiResult {
+/// Deliver one request. Desktop: HTTP to the MOHAN server. Web: MOHAN's server running in this browser.
+/// Returns (status, body text), or an error message when nothing was delivered.
+async fn transport(method: &str, path: &str, headers: Vec<(String, String)>, body: Option<String>) -> Result<(u16, String), String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let m = reqwest::Method::from_bytes(method.as_bytes()).map_err(|e| e.to_string())?;
+        let mut req = CLIENT.request(m, format!("{}{}", api_base(), path));
+        for (k, v) in &headers {
+            req = req.header(k.as_str(), v.as_str());
+        }
+        if let Some(b) = body {
+            req = req.header("content-type", "application/json").body(b);
+        }
+        let resp = req.send().await.map_err(|e| e.to_string())?;
+        let status = resp.status().as_u16();
+        Ok((status, resp.text().await.unwrap_or_default()))
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let r = mohan_api::browser::handle(method, path, &headers, body).await;
+        Ok((r.status, r.body))
+    }
+}
+
+async fn send(method: &str, path: &str, body: Option<Value>, idem: Option<&str>, auth: bool) -> ApiResult {
     let corr = uuid::Uuid::new_v4().to_string();
-    let mut req = CLIENT
-        .request(method, format!("{}{}", api_base(), path))
-        .header("x-correlation-id", &corr)
-        .header("x-mohan-client", concat!("desktop-rs/", env!("CARGO_PKG_VERSION")));
+    let mut headers = vec![
+        ("x-correlation-id".to_string(), corr.clone()),
+        ("x-mohan-client".to_string(), concat!("desktop-rs/", env!("CARGO_PKG_VERSION")).to_string()),
+    ];
     if auth {
         let t = TOKEN.read().unwrap().clone();
         match t {
-            Some(t) => req = req.bearer_auth(t),
+            Some(t) => headers.push(("authorization".into(), format!("Bearer {t}"))),
             None => return Err(ApiErr { status: 401, code: "unauthenticated".into(), message: "Not signed in".into(), correlation_id: None, details: Value::Null }),
         }
     }
     if let Some(k) = idem {
-        req = req.header("idempotency-key", k);
+        headers.push(("idempotency-key".into(), k.to_string()));
     }
-    if let Some(b) = body {
-        req = req.json(&b);
-    }
-    let resp = match req.send().await {
+    let (status, text) = match transport(method, path, headers, body.map(|b| b.to_string())).await {
         Ok(r) => r,
         Err(e) => {
-            mark_disconnected(e.to_string());
+            mark_disconnected(e);
             // Never report an unacknowledged write as saved.
             return Err(ApiErr {
                 status: 0,
@@ -106,8 +127,6 @@ async fn send(method: reqwest::Method, path: &str, body: Option<Value>, idem: Op
             });
         }
     };
-    let status = resp.status().as_u16();
-    let text = resp.text().await.unwrap_or_default();
     let body: Value = if text.is_empty() { Value::Null } else { serde_json::from_str(&text).unwrap_or(Value::Null) };
     if status == 401 && auth {
         *TOKEN.write().unwrap() = None;
@@ -127,23 +146,23 @@ async fn send(method: reqwest::Method, path: &str, body: Option<Value>, idem: Op
 }
 
 pub async fn get(path: &str) -> ApiResult {
-    send(reqwest::Method::GET, path, None, None, true).await
+    send("GET", path, None, None, true).await
 }
 pub async fn post(path: &str, body: Value) -> ApiResult {
-    send(reqwest::Method::POST, path, Some(body), None, true).await
+    send("POST", path, Some(body), None, true).await
 }
 /// POST with an Idempotency-Key. Reuse the same key when retrying after a failure.
 pub async fn post_idem(path: &str, body: Value, key: &str) -> ApiResult {
-    send(reqwest::Method::POST, path, Some(body), Some(key), true).await
+    send("POST", path, Some(body), Some(key), true).await
 }
 
 pub async fn facilities() -> ApiResult {
-    send(reqwest::Method::GET, "/v1/auth/facilities", None, None, false).await
+    send("GET", "/v1/auth/facilities", None, None, false).await
 }
 
 pub async fn login(username: &str, password: &str, facility: &str) -> ApiResult {
     let r = send(
-        reqwest::Method::POST,
+        "POST",
         "/v1/auth/login",
         Some(json!({ "username": username, "password": password, "facilityCode": facility })),
         None,
@@ -167,26 +186,35 @@ fn keep_token(r: Value) -> Value {
 
 /// DEVELOPMENT ONLY: password-free sign-in, offered by the local development server.
 pub async fn open_login(username: &str, facility: &str) -> ApiResult {
-    let r = send(reqwest::Method::POST, "/v1/auth/open", Some(json!({ "username": username, "facilityCode": facility })), None, false).await?;
+    let r = send("POST", "/v1/auth/open", Some(json!({ "username": username, "facilityCode": facility })), None, false).await?;
     Ok(keep_token(r))
 }
 
 /// DEVELOPMENT ONLY: who can be chosen on the password-free sign-in.
 pub async fn open_users(facility: &str) -> ApiResult {
-    send(reqwest::Method::GET, &format!("/v1/auth/open?facilityCode={facility}"), None, None, false).await
+    send("GET", &format!("/v1/auth/open?facilityCode={facility}"), None, None, false).await
 }
 
 pub async fn logout() {
-    let _ = send(reqwest::Method::POST, "/v1/auth/logout", None, None, true).await;
+    let _ = send("POST", "/v1/auth/logout", None, None, true).await;
     *TOKEN.write().unwrap() = None;
 }
 
 /// Poll /v1/health and publish the result.
 pub async fn poll_health() {
-    match CLIENT.get(format!("{}/v1/health", api_base())).timeout(Duration::from_secs(4)).send().await {
-        Ok(r) => {
-            let ok = r.status().is_success();
-            let health: Value = r.json().await.unwrap_or(Value::Null);
+    #[cfg(not(target_arch = "wasm32"))]
+    let r = async {
+        let resp = CLIENT.get(format!("{}/v1/health", api_base())).timeout(Duration::from_secs(4)).send().await.map_err(|e| e.to_string())?;
+        let status = resp.status().as_u16();
+        Ok::<_, String>((status, resp.text().await.unwrap_or_default()))
+    }
+    .await;
+    #[cfg(target_arch = "wasm32")]
+    let r = transport("GET", "/v1/health", vec![], None).await;
+    match r {
+        Ok((status, text)) => {
+            let ok = (200..300).contains(&status);
+            let health: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
             let mut s = STATUS.write();
             s.checked = true;
             s.connected = ok;
@@ -196,7 +224,7 @@ pub async fn poll_health() {
             }
             s.health = health;
         }
-        Err(e) => mark_disconnected(e.to_string()),
+        Err(e) => mark_disconnected(e),
     }
 }
 
@@ -299,10 +327,3 @@ pub fn human(s: &str) -> String {
     s.replace('_', " ")
 }
 
-/// Small per-user preferences file (theme) and the code-runner offline queue live here.
-pub fn data_dir() -> std::path::PathBuf {
-    let base = std::env::var("HOME").map(std::path::PathBuf::from).unwrap_or_else(|_| std::path::PathBuf::from("."));
-    let d = base.join("Library").join("Application Support").join("MOHAN");
-    let _ = std::fs::create_dir_all(&d);
-    d
-}

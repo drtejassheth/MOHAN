@@ -30,6 +30,13 @@ Patients using the RADHA app can share their profile, clinical record and lab re
 file with a share code. In **Medical › Outpatients › OPD**, open the file, review and correct it, add notes, and
 send an updated file back. Details: [docs/06-radha-shared-records.md](docs/06-radha-shared-records.md).
 
+## Use it in a browser (Hugging Face)
+
+The full app also runs in a browser, with nothing to install: **[huggingface.co/spaces/drtejassheth/MOHAN](https://huggingface.co/spaces/drtejassheth/MOHAN)**
+(private for now). The screens, MOHAN's server and its PostgreSQL database (PGlite) are compiled to WebAssembly,
+so each browser keeps its own synthetic hospital and nothing is uploaded. Build it with
+`sh scripts/build-space.sh OUT_DIR`; details in [docs/07-web-space.md](docs/07-web-space.md).
+
 ## Quick start on macOS
 
 Double-click **`Open MOHAN.command`** in Finder. It builds the two programs (the first build takes a few

@@ -19,3 +19,11 @@ mohan-core = { path = "crates/mohan-core" }
 
 [profile.dev.package."*"]
 opt-level = 2
+
+# Web build for the static Hugging Face Space: small download size.
+[profile.web]
+inherits = "release"
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"

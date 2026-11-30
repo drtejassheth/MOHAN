@@ -42,7 +42,7 @@ fn EdSnapshot() -> Element {
             if let Ok(r) = api::get("/v1/ed/board").await {
                 rows.set(Some(r.arr("episodes")));
             }
-            tokio::time::sleep(std::time::Duration::from_secs(20)).await;
+            crate::platform::sleep(std::time::Duration::from_secs(20)).await;
         }
     });
     let Some(rows) = rows() else { return rsx! {} };

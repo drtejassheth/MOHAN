@@ -77,7 +77,7 @@ pub async fn login(db: &Db, input: &LoginInput, correlation_id: &str) -> ApiResu
     }
     let hash = user.os("password_hash");
     let pw = input.password.clone();
-    let ok = tokio::task::spawn_blocking(move || verify_password(&pw, hash.as_deref())).await.unwrap_or(false);
+    let ok = crate::blocking(move || verify_password(&pw, hash.as_deref())).await;
     if !ok {
         db.exec(
             "UPDATE app_user SET failed_logins = failed_logins + 1,
