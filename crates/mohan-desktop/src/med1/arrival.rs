@@ -1,7 +1,8 @@
-//! Med1a — one-step patient arrival. Everything known at the door is entered once; the server then
-//! registers the patient, records triage, places them, raises the cross-ring tasks and (for cardiac
-//! arrest) starts the code clock in a single request. The panel on the right shows, before anything is
-//! saved, exactly what will happen.
+//! One-step patient arrival. Everything known at the door is entered once, including the section the patient
+//! goes to (any Medical section: Emergency, Outpatients, Inpatients, Diagnostics). The server registers the
+//! patient and places them there; for Emergency it also records triage, raises the cross-ring tasks and (for
+//! cardiac arrest) starts the code clock — in a single request. The panel on the right shows, before anything
+//! is saved, exactly what will happen.
 use crate::api::{self, J, human, new_key};
 use crate::app::{Ctx, Route};
 use crate::med1::common::{ActStatus, Info, NumField, TriagePill, use_act};
@@ -9,18 +10,25 @@ use dioxus::prelude::*;
 use mohan_core::clinical::*;
 use serde_json::{Value, json};
 
-/// What the server did automatically for the arrival just registered: (episode id, actions).
+/// What the server did automatically for the arrival just registered: (episode or placement id, actions).
 pub static ARRIVAL_DONE: GlobalSignal<Option<(String, Vec<String>)>> = Signal::global(|| None);
+
+/// A returning patient to register a new visit for (from search or the patient page).
+pub static ARRIVAL_PATIENT: GlobalSignal<Option<Value>> = Signal::global(|| None);
+
+/// Section to pre-select when the arrival form is opened from a section's page.
+pub static ARRIVAL_UNIT: GlobalSignal<Option<String>> = Signal::global(|| None);
 
 /// Airway/breathing criteria that apply to every presentation; the rest are trauma-specific.
 pub const GENERAL_FLAGS: &[&str] = &["compromised_airway", "laboured_breathing", "deteriorating_in_yellow"];
 
-const PRESENTATIONS: &[(&str, &str)] = &[("medical", "Illness"), ("trauma", "Injury"), ("burn", "Burn"), ("cardiac_arrest", "Cardiac arrest")];
 const SEXES: &[(&str, &str)] = &[("male", "Male"), ("female", "Female"), ("other", "Other"), ("unknown", "Not known")];
 
 #[component]
 pub fn ArrivalForm() -> Element {
     let ctx = use_context::<Ctx>();
+    // A returning patient: their record is used instead of creating a new one (no duplicate UHID).
+    let mut existing = use_signal(|| ARRIVAL_PATIENT.write().take());
     let mut given = use_signal(String::new);
     let mut family = use_signal(String::new);
     let mut sex = use_signal(|| "unknown".to_string());
@@ -28,7 +36,8 @@ pub fn ArrivalForm() -> Element {
     let mut age_est = use_signal(|| true);
     let mut phone = use_signal(String::new);
     let mut mode = use_signal(|| "walk_in".to_string());
-    let mut presentation = use_signal(|| "medical".to_string());
+    // The section the patient goes to (Med1a–Med4d); Emergency sections carry triage and codes.
+    let mut unit = use_signal(|| ARRIVAL_UNIT.write().take().unwrap_or_else(|| "Med1a".to_string()));
     let mut complaint = use_signal(String::new);
     let mut weight = use_signal(|| None::<f64>);
     let mut weight_est = use_signal(|| true);
@@ -52,9 +61,30 @@ pub fn ArrivalForm() -> Element {
 
     let can_triage = ctx.has("Med1a:triage.record");
     let can_code = ctx.has("Med1d:code.run");
-    let pres = presentation();
+    let cur_unit = unit();
+    let pres = emergency_presentation(&cur_unit).unwrap_or("");
+    let is_ed = !pres.is_empty();
+    let med_ring = ctx.rings.read().iter().find(|r| r.str_("code") == "Med").cloned().unwrap_or_default();
+    let divisions = med_ring.arr("divisions");
+    let cur_div = cur_unit.get(..4).unwrap_or("Med1").to_string();
+    let sections = divisions.iter().find(|d| d.str_("code") == cur_div).map(|d| d.arr("subdivisions")).unwrap_or_default();
+    let unit_name = sections.iter().find(|s| s.str_("code") == cur_unit).map(|s| s.str_("name")).unwrap_or_else(|| cur_unit.clone());
     let tri_pres = if pres == "trauma" || pres == "burn" { "trauma" } else { "medical" };
-    let known = !given.read().trim().is_empty();
+    let returning = existing();
+    let known = match &returning { Some(p) => p.ostr("givenName").is_some() || !p.str_("label").starts_with("Unknown"), None => !given.read().trim().is_empty() };
+    // Possible matches while the name or phone is typed (OpenMRS-style duplicate check).
+    let mut match_q = use_signal(String::new);
+    let wanted = if returning.is_some() || !ctx.has("Adm1a:patient.read") {
+        String::new()
+    } else {
+        let name = format!("{} {}", given.read().trim(), family.read().trim()).trim().to_string();
+        let digits: String = phone.read().chars().filter(|c| c.is_ascii_digit()).collect();
+        if digits.len() >= 6 { digits } else if name.chars().count() >= 3 { name } else { String::new() }
+    };
+    if *match_q.peek() != wanted {
+        match_q.set(wanted);
+    }
+    let matches = crate::patients::use_patient_search(match_q);
     let flag_list: Vec<(&str, &str)> = TRAUMA_RED_FLAGS.iter().copied().filter(|(id, _)| tri_pres == "trauma" || GENERAL_FLAGS.contains(id)).collect();
     let live_flags: Vec<String> = flags.read().iter().filter(|f| flag_list.iter().any(|(id, _)| id == f)).cloned().collect();
     let needs_obs = if tri_pres == "trauma" { obs() } else { None };
@@ -71,15 +101,15 @@ pub fn ArrivalForm() -> Element {
     let any_obs = [spo2(), sbp(), hr(), rr(), gcs_v(), temp()].iter().any(|v| v.is_some()) || !live_flags.is_empty() || needs_obs.is_some();
     let arrest = pres == "cardiac_arrest";
     let final_cat = chosen().or(sug.clone()).or(arrest.then(|| "RED".to_string()));
-    let send_triage = can_triage && (any_obs || chosen().is_some() || arrest);
+    let send_triage = is_ed && can_triage && (any_obs || chosen().is_some() || arrest);
     let need_category = send_triage && final_cat.is_none();
     let overriding = send_triage && matches!((&sug, &final_cat), (Some(s), Some(f)) if s != f);
-    let mlc_hint = mlc_suggestion(&pres, &complaint.read(), known);
-    let mlc = mlc_choice().unwrap_or(mlc_hint.is_some());
+    let mlc_hint = if is_ed { mlc_suggestion(pres, &complaint.read(), known) } else { None };
+    let mlc = is_ed && mlc_choice().unwrap_or(mlc_hint.is_some());
     let start_code = arrest && can_code && code_choice().unwrap_or(true);
 
     let complaint_ok = complaint.read().trim().chars().count() >= 2;
-    let name_ok = known || family.read().trim().is_empty();
+    let name_ok = returning.is_some() || known || family.read().trim().is_empty();
     let reason_ok = !overriding || reason.read().trim().chars().count() >= 5;
     let blocker = if !complaint_ok {
         Some("Enter the reason for coming")
@@ -94,17 +124,24 @@ pub fn ArrivalForm() -> Element {
     };
 
     // What will happen on "Register" — mirrors the server's own summary.
-    let mut plan = vec![if known { "Register".to_string() } else { "Register (unknown)".to_string() }];
-    if !known {
+    let mut plan = vec![match &returning {
+        Some(p) => format!("New visit for {} (no new record)", p.str_("label")),
+        None if known => "Register".to_string(),
+        None => "Register (unknown)".to_string(),
+    }];
+    if !known && returning.is_none() {
         plan.push("Front office: identify".into());
     }
     if mlc {
         plan.push("Records: MLC".into());
     }
-    match (&final_cat, send_triage) {
-        (Some(c), true) => plan.push(format!("Triage {c} → {} area", triage_area(c).unwrap_or("triage"))),
-        _ => plan.push("Triage queue".into()),
+    if is_ed {
+        match (&final_cat, send_triage) {
+            (Some(c), true) => plan.push(format!("Triage {c} → {} area", triage_area(c).unwrap_or("triage"))),
+            _ => plan.push("Triage queue".into()),
+        }
     }
+    plan.push(format!("Add to {unit_name}"));
     if start_code {
         plan.push("Start code → resus".into());
     }
@@ -116,10 +153,12 @@ pub fn ArrivalForm() -> Element {
     let flags_submit = live_flags.clone();
     let submit = move |_| {
         let mut body = json!({
-            "sexAdmin": sex(), "ageIsEstimate": age_est(), "arrivalMode": mode(), "presentation": presentation(),
-            "complaint": complaint.read().trim(), "mlc": mlc, "massCasualty": mass(), "startCode": start_code,
+            "sexAdmin": sex(), "ageIsEstimate": age_est(), "arrivalMode": mode(), "unit": unit(),
+            "complaint": complaint.read().trim(), "mlc": mlc, "massCasualty": is_ed && mass(), "startCode": start_code,
         });
-        if known {
+        if let Some(p) = existing() {
+            body["patientId"] = json!(p.str_("id"));
+        } else if known {
             body["givenName"] = json!(given.read().trim());
             if !family.read().trim().is_empty() {
                 body["familyName"] = json!(family.read().trim());
@@ -154,13 +193,20 @@ pub fn ArrivalForm() -> Element {
         }
         let key = sent.peek().1.clone();
         spawn(async move {
-            if let Some(r) = act.run(None, api::post_idem("/v1/ed/arrivals", body, &key)).await {
-                let id = r.str_("episodeId");
+            if let Some(r) = act.run(None, api::post_idem("/v1/arrivals", body, &key)).await {
                 let done: Vec<String> = r.arr("done").iter().filter_map(|x| x.as_str().map(String::from)).collect();
-                *ARRIVAL_DONE.write() = Some((id.clone(), done));
-                match r.ostr("codeId") {
-                    Some(code) => ctx.go(Route::Code(code)),
-                    None => ctx.go(Route::Episode(id)),
+                match (r.ostr("episodeId"), r.ostr("codeId")) {
+                    (Some(ep), code) => {
+                        *ARRIVAL_DONE.write() = Some((ep.clone(), done));
+                        match code {
+                            Some(code) => ctx.go(Route::Code(code)),
+                            None => ctx.go(Route::Episode(ep)),
+                        }
+                    }
+                    (None, _) => {
+                        *ARRIVAL_DONE.write() = Some((r.str_("visitId"), done));
+                        ctx.go(Route::Sub(r.str_("unit")));
+                    }
                 }
             }
         });
@@ -175,6 +221,18 @@ pub fn ArrivalForm() -> Element {
             }
             div { class: "arrival-grid",
                 div {
+                    if let Some(p) = returning.clone() {
+                        div { class: "card returning",
+                            h3 { span { class: "step-no", "1" } "Patient" }
+                            div { class: "inline-form",
+                                div { class: "grow",
+                                    strong { {p.str_("label")} } " " span { class: "badge badge-ok", "Returning" }
+                                    div { class: "small muted", {format!("{} · {}, {}", p.str_("uhid"), p.str_("sex"), crate::patients::age_text(&p))} }
+                                }
+                                button { class: "btn btn-sm", onclick: move |_| existing.set(None), "Change" }
+                            }
+                        }
+                    } else {
                     div { class: "card",
                         h3 { span { class: "step-no", "1" } "Patient" }
                         div { class: "inline-form",
@@ -194,12 +252,53 @@ pub fn ArrivalForm() -> Element {
                             label { class: "check", input { r#type: "checkbox", checked: weight_est(), onchange: move |e| weight_est.set(e.checked()) } " approx." }
                         }
                         if !known { p { class: "small muted", "Unknown patient " Info { text: "No name: the patient gets a temporary alias (e.g. “Unknown male 0007”). Identity is reconciled later by records staff — never merged automatically.".to_string() } } }
+                        if let Some(list) = matches().filter(|l| !l.is_empty()) {
+                            div { class: "matches", role: "region", aria_label: "Possible existing patients",
+                                p { class: "small strong", "Already registered? " Info { text: "Patients with a similar name or phone number. Use one to register this visit for them instead of creating a second record.".to_string() } }
+                                for m in list.iter().take(5) {
+                                    {
+                                        let m2 = m.clone();
+                                        let here = m.ostr("unitCode");
+                                        rsx! {
+                                            div { key: "{m.str_(\"id\")}", class: "match-row",
+                                                span { strong { {m.str_("label")} } span { class: "small muted", {format!(" · {} · {}, {}", m.str_("uhid"), m.str_("sex"), crate::patients::age_text(m))} } }
+                                                if let Some(u) = here {
+                                                    span { class: "small text-danger", {format!("in {} now", crate::placement::unit_name(&ctx, &u))} }
+                                                } else {
+                                                    button { class: "btn btn-sm", onclick: move |_| existing.set(Some(m2.clone())), "Use" }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
                     }
                     div { class: "card",
                         h3 { span { class: "step-no", "2" } "Reason" }
-                        div { class: "seg", role: "radiogroup", aria_label: "Type of emergency",
-                            for (v, l) in PRESENTATIONS.iter().copied() {
-                                button { key: "{v}", r#type: "button", class: if pres == v { "on" } else { "" }, onclick: move |_| presentation.set(v.to_string()), "{l}" }
+                        div { class: "seg", role: "radiogroup", aria_label: "Department",
+                            for d in divisions.iter() {
+                                {
+                                    let dc = d.str_("code");
+                                    let on = dc == cur_div;
+                                    rsx! {
+                                        button { key: "{dc}", r#type: "button", class: if on { "on" } else { "" }, title: d.str_("formalName"),
+                                            onclick: move |_| if !on { unit.set(format!("{dc}a")) }, {d.str_("name")} }
+                                    }
+                                }
+                            }
+                        }
+                        div { class: "seg seg-sub", role: "radiogroup", aria_label: "Section",
+                            for sd in sections.iter() {
+                                {
+                                    let sc = sd.str_("code");
+                                    let on = sc == cur_unit;
+                                    rsx! {
+                                        button { key: "{sc}", r#type: "button", class: if on { "on" } else { "" }, title: sd.str_("formalName"),
+                                            onclick: move |_| unit.set(sc.clone()), {sd.str_("name")} }
+                                    }
+                                }
                             }
                         }
                         div { class: "inline-form",
@@ -208,7 +307,7 @@ pub fn ArrivalForm() -> Element {
                             label { "Via " select { value: "{mode}", onchange: move |e| mode.set(e.value()),
                                 for x in ["walk_in", "ambulance", "police", "referred", "other"] { option { key: "{x}", value: "{x}", {human(x)} } } } }
                         }
-                        div { class: "inline-form",
+                        if is_ed { div { class: "inline-form",
                             label { class: "check", input { r#type: "checkbox", checked: mlc, onchange: move |e| mlc_choice.set(Some(e.checked())) } " MLC" }
                             if let Some(h) = mlc_hint {
                                 span { class: "small muted", title: if mlc { "Suggested from the complaint — untick if not applicable" } else { "Suggested but cleared by you" }, "{h}" }
@@ -217,9 +316,9 @@ pub fn ArrivalForm() -> Element {
                             if arrest && can_code {
                                 label { class: "check", input { r#type: "checkbox", checked: start_code, onchange: move |e| code_choice.set(Some(e.checked())) } " Start code" }
                             }
-                        }
+                        } }
                     }
-                    if can_triage {
+                    if is_ed && can_triage {
                         div { class: "card",
                             h3 { span { class: "step-no", "3" } "Vitals " Info { text: "Optional. Whatever is entered triages the patient now.".to_string() } }
                             div { class: "vitals",
@@ -251,12 +350,12 @@ pub fn ArrivalForm() -> Element {
                                 }
                             }
                         }
-                    } else {
+                    } else if is_ed {
                         p { class: "small muted", title: "Your role registers arrivals; the triage nurse records observations from the ED board", "Nurse triages" }
                     }
                 }
                 aside { class: "card arrival-side",
-                    if can_triage {
+                    if is_ed && can_triage {
                         h3 { "Triage" }
                         div { class: sug_cls,
                             div { strong { "Suggested: " }
@@ -296,12 +395,13 @@ pub fn ArrivalForm() -> Element {
     }
 }
 
-/// Shown once on the episode just registered: what was done without anyone having to ask.
+/// Shown once where the patient just registered went (their episode, or their section's list): what was done
+/// without anyone having to ask. `episode_id` is the episode or the placement; None = whatever was last registered.
 #[component]
-pub fn ArrivalSummary(episode_id: String) -> Element {
+pub fn ArrivalSummary(episode_id: Option<String>) -> Element {
     let cur = ARRIVAL_DONE.read().clone();
     let Some((id, done)) = cur else { return rsx! {} };
-    if id != episode_id || done.is_empty() {
+    if episode_id.is_some_and(|e| e != id) || done.is_empty() {
         return rsx! {};
     }
     rsx! {

@@ -17,6 +17,13 @@ pub enum Route {
     Code(String),
     Practice(String),
     Radha(String),
+    Patient(String),
+    Visits,
+    Screen(String),
+    Appointments,
+    BedSetup,
+    Lists,
+    List(String),
 }
 
 /// Shared application state, provided at the root.
@@ -432,7 +439,7 @@ fn Shell() -> Element {
     let active_ring: Option<String> = match &route {
         Route::Ring(c) => Some(c.clone()),
         Route::Sub(c) => Some(c[..3].to_string()),
-        Route::Home => None,
+        Route::Home | Route::Visits | Route::Appointments | Route::Lists | Route::List(_) => None,
         _ => Some("Med".into()),
     };
     let display = me["user"].str_("displayName");
@@ -451,6 +458,7 @@ fn Shell() -> Element {
             span { class: "facility", title: "Current facility", {me["facility"].str_("code")} }
             StatusPill {}
             span { class: "spacer" }
+            if ctx.has("Adm1a:patient.read") { crate::patients::PatientSearchBox {} }
             if ctx.has("Med1a:episode.register") {
                 button { class: "btn btn-primary topbar-action", title: "Register a patient arriving at the emergency department",
                     onclick: move |_| ctx.go(Route::Arrival), "+ Arrival" }
@@ -487,6 +495,17 @@ fn Shell() -> Element {
             nav { class: "sidenav", aria_label: "Process rings",
                 button { class: if route == Route::Home { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(Route::Home),
                     span { class: "nav-icon", HomeIcon {} } "Home"
+                }
+                if ctx.has("Adm1a:patient.read") {
+                    button { class: if route == Route::Visits { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(Route::Visits),
+                        span { class: "nav-icon", "◉" } "Active Visits"
+                    }
+                    button { class: if route == Route::Appointments { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(Route::Appointments),
+                        span { class: "nav-icon", "▦" } "Appointments"
+                    }
+                    button { class: if matches!(route, Route::Lists | Route::List(_)) { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(Route::Lists),
+                        span { class: "nav-icon", "☰" } "Lists"
+                    }
                 }
                 div { class: "nav-section", "Rings" }
                 for r in rings.iter() {
@@ -546,6 +565,13 @@ fn Shell() -> Element {
                 match route.clone() {
                     Route::Home => rsx! { Home {} },
                     Route::Arrival => rsx! { ArrivalForm {} },
+                    Route::Patient(id) => rsx! { crate::patients::PatientPage { key: "{id}", id: id } },
+                    Route::Visits => rsx! { crate::patients::ActiveVisits {} },
+                    Route::Screen(c) => rsx! { crate::placement::QueueScreen { key: "{c}", code: c } },
+                    Route::Appointments => rsx! { crate::appointments::AppointmentsPage {} },
+                    Route::BedSetup => rsx! { crate::wards::BedSetup {} },
+                    Route::Lists => rsx! { crate::lists::ListsPage {} },
+                    Route::List(id) => rsx! { crate::lists::ListPage { key: "{id}", id: id } },
                     Route::Ring(c) => rsx! { RingView { code: c } },
                     Route::Sub(c) => rsx! { SubdivisionView { key: "{c}", code: c } },
                     Route::Episode(id) => rsx! { EpisodeView { key: "{id}", id: id } },

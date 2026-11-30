@@ -40,6 +40,10 @@ pub fn uuid() -> String {
 
 impl Env {
     pub async fn new(extra: Vec<Consumer>) -> Env {
+        // MOHAN_TEST_LOG=1 prints server-side errors (500s) while debugging a test.
+        if std::env::var("MOHAN_TEST_LOG").is_ok() {
+            let _ = tracing_subscriber::fmt().with_test_writer().try_init();
+        }
         let db = Db::open_temporary().await.expect("embedded postgres");
         migrate(&db, |_| {}).await.expect("migrate");
         seed_all(&db).await.expect("seed");

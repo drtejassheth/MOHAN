@@ -157,6 +157,11 @@ pub fn build_app_with(db: Db, open_access: bool) -> Router {
         .merge(modules::codes::routes())
         .merge(modules::content::routes())
         .merge(modules::radha::routes())
+        .merge(modules::visits::routes())
+        .merge(modules::patients::routes())
+        .merge(modules::appointments::routes())
+        .merge(modules::wards::routes())
+        .merge(modules::lists::routes())
         .fallback(|| async { ApiError::not_found("Route") });
     api.layer(middleware::from_fn_with_state(st.clone(), context_mw))
         .layer(axum::extract::DefaultBodyLimit::max(BODY_LIMIT))

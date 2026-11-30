@@ -2,6 +2,12 @@
 //! The server is the only enforcement point; the client uses this list for display only.
 
 pub const PERMISSIONS: &[(&str, &str)] = &[
+    // Adm1a — patients (registration desk)
+    ("Adm1a:patient.read", "Find patients and view their details and visits"),
+    ("Adm1a:patient.edit", "Edit patient details and confirm identity"),
+    ("Adm1a:appointment.manage", "Book, reschedule, cancel and check in appointments"),
+    // Med3a — wards
+    ("Med3a:bed.configure", "Set up bed types and beds in wards"),
     // Adm3a — identity & access
     ("Adm3a:breakglass.request", "Request time-limited emergency clinical access"),
     ("Adm3a:breakglass.review", "Review break-glass events after the fact"),

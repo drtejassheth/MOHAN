@@ -67,6 +67,11 @@ pub fn subdivisions() -> impl Iterator<Item = SubdivisionRef> {
     })
 }
 
+/// Display name of a subdivision ("Med2a" → "OPD"); the code itself if unknown.
+pub fn subdivision_name(code: &str) -> String {
+    subdivisions().find(|s| s.sub.code == code).map(|s| s.sub.name.clone()).unwrap_or_else(|| code.to_string())
+}
+
 /// `Med1a`-style code syntax (ring + division 1-4 + subdivision a-d).
 pub fn is_subdivision_code_syntax(code: &str) -> bool {
     let b = code.as_bytes();

@@ -1,13 +1,18 @@
 //! MOHAN desktop client (Rust + Dioxus). The UI is native Rust rendered in a system web view; it talks
 //! to the MOHAN API over HTTP and never touches the database.
 mod api;
+mod appointments;
 mod app;
 mod icons;
+mod lists;
 mod med1;
+mod patients;
+mod placement;
 mod platform;
 mod radha;
 mod screens;
 mod smoke;
+mod wards;
 
 #[cfg(target_arch = "wasm32")]
 fn main() {

@@ -24,6 +24,22 @@ The SQL is unchanged: parameters are passed as PostgreSQL text exactly as `tokio
 - **Start-up:** the first visit creates and seeds the database (a few seconds); later visits open in under a
   second. Seeding re-runs only when the seed data changes (fingerprint in `browser_meta`).
 
+## Private Space: how the app's files are loaded
+
+In a private Space the app runs in a frame on huggingface.co, while its files come from `hf.space`, another
+site. Hugging Face lets the first page in with a one-time sign-in code in its address (`?__sign=…`) and a
+sign-in cookie, but browsers do not send that cookie from inside another site's frame. So the page loaded and
+every other file was refused (HTTP 401), and the app stayed on "Opening…".
+
+`index.html` therefore loads everything itself: it fetches each file with the sign-in code added, runs the
+JavaScript modules from in-memory copies (following their imports), and hands PGlite its engine files
+directly (`pgliteWasmModule`, `initdbWasmModule`, `fsBundle`, via `globalThis.mohanLoader` in `pg.js`).
+Public Spaces and local copies have no code to add and load the same way. If a browser still blocks it, the
+page shows the reason and an **Open MOHAN in a new tab** button.
+
+Checked with a local imitation of a private Space framed by another site (the old page reproduced the stuck
+"Opening…"; the new one opens), and as a plain public site.
+
 ## Visibility
 
 The Space was created **private**: only the owner, signed in to Hugging Face, can open it — through
@@ -52,5 +68,6 @@ repo_type="space", folder_path=...)`), which stores the `.wasm` files with Huggi
 
 ## Not checked yet
 
+- The live private Space in the owner's own signed-in browser (checked with a local imitation instead).
 - Opening a `.radha` file and saving one back in the web version (browser file picker and download).
 - Browsers other than Chromium-based ones (Safari, Firefox).

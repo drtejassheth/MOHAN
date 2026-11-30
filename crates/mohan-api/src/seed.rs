@@ -20,7 +20,7 @@ fn s(xs: &[&str]) -> Vec<String> {
 }
 
 const ED_CORE: &[&str] = &[
-    "Med1a:board.view", "Med1a:episode.register", "Med1a:triage.record", "Med1a:episode.update",
+    "Adm1a:patient.read", "Med1a:board.view", "Med1a:episode.register", "Med1a:triage.record", "Med1a:episode.update",
     "Med1b:trauma.record", "Med1c:burn.assess", "Med1c:fluid.record", "Med1d:code.run", "Edu3d:content.read",
 ];
 
@@ -35,10 +35,10 @@ pub fn roles() -> Vec<RoleDef> {
     let cat = |a: Vec<String>, b: Vec<String>| a.into_iter().chain(b).collect::<Vec<_>>();
     vec![
         RoleDef { code: "front_office", name: "Registration / front office", description: "Registration, appointments, ADT logistics",
-            permissions: cat(s(&["Adm3c:task.create", "Med1a:board.view", "Med1a:episode.register"]), q(&["Adm1a"])) },
+            permissions: cat(s(&["Adm3c:task.create", "Med1a:board.view", "Med1a:episode.register", "Adm1a:patient.read", "Adm1a:patient.edit", "Adm1a:appointment.manage"]), q(&["Adm1a"])) },
         RoleDef { code: "doctor", name: "Doctor", description: "Assigned clinical care incl. emergency department",
             permissions: cat(
-                cat(s(&["Med2a:chart.read", "Med2a:radha.import", "Med2a:radha.read", "Med2a:radha.edit", "Adm3a:breakglass.request", "Adm3c:task.create"]), s(ED_CORE)),
+                cat(s(&["Med2a:chart.read", "Med2a:radha.import", "Med2a:radha.read", "Med2a:radha.edit", "Adm3a:breakglass.request", "Adm3c:task.create", "Adm1a:appointment.manage"]), s(ED_CORE)),
                 cat(s(&["Med1a:disposition.record", "Med1b:mtp.activate", "Med1c:fluid.authorize"]),
                     q(&["Med1a", "Med1b", "Med1c", "Med1d", "Med2a", "Med3a", "Med3b"])),
             ) },
@@ -49,7 +49,7 @@ pub fn roles() -> Vec<RoleDef> {
         RoleDef { code: "blood_bank", name: "Blood bank officer", description: "Blood component requests and issue (Med4c)",
             permissions: cat(s(&["Adm3c:task.create"]), q(&["Med4c"])) },
         RoleDef { code: "mrd", name: "Medical records / MLC officer", description: "Medico-legal case work (Adm1b)",
-            permissions: cat(s(&["Adm3c:task.create"]), q(&["Adm1b"])) },
+            permissions: cat(s(&["Adm3c:task.create", "Adm1a:patient.read", "Adm1a:patient.edit"]), q(&["Adm1b"])) },
         // DEVELOPMENT ONLY: every permission, for walking through the whole app. Breaks separation of duties by design,
         // so it is only seeded into development databases (embedded server or MOHAN_SEED=1). Never grant in production.
         RoleDef { code: "dev_master", name: "DEV master (all permissions)", description: "Development walk-through account — not for production",
@@ -64,7 +64,7 @@ pub fn roles() -> Vec<RoleDef> {
         RoleDef { code: "auditor", name: "Auditor", description: "Audit review and break-glass review; no clinical content",
             permissions: cat(s(&["Adm3d:audit.read", "Adm3a:breakglass.review"]), vec![queue_permission("Adm3d", QueueAccess::View)]) },
         RoleDef { code: "sysadmin", name: "System administrator", description: "Technical administration; no automatic clinical access",
-            permissions: cat(s(&["Adm3c:task.read_all", "Adm3c:task.create", "Adm3c:outbox.read"]), q(&["Adm3a", "Adm3c"])) },
+            permissions: cat(s(&["Adm3c:task.read_all", "Adm3c:task.create", "Adm3c:outbox.read", "Med3a:bed.configure"]), q(&["Adm3a", "Adm3c"])) },
     ]
 }
 
@@ -276,5 +276,23 @@ pub async fn seed_all(db: &Db) -> ApiResult<()> {
     seed_clinical_content(db).await?;
     seed_demo_data(db).await?;
     ensure_dev_users(db).await?;
+    seed_demo_beds(db).await?;
+    Ok(())
+}
+
+/// Synthetic beds so the ward screens have something to show: Wards (Med3a) 8 general beds in two rows,
+/// Maternity (Med3c) 4 beds. Additive and safe on an existing development database.
+pub async fn seed_demo_beds(db: &Db) -> ApiResult<()> {
+    let Some(f) = db.opt("SELECT id FROM facility WHERE code = 'FAC-01'", &[]).await? else { return Ok(()) };
+    let fid = f.s("id");
+    let mut beds: Vec<(String, &str, &str, i32, i32)> = (1..=8).map(|i| (format!("W-{i:02}"), "Med3a", "general", if i <= 4 { 1 } else { 2 }, (i - 1) % 4 + 1)).collect();
+    beds.extend((1..=4).map(|i| (format!("M-{i:02}"), "Med3c", "general", 1, i)));
+    for (label, unit, ty, row, col) in beds {
+        db.exec(
+            "INSERT INTO bed (facility_id, unit_code, label, bed_type, row_no, col_no) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (facility_id, label) DO NOTHING",
+            &p![&fid, unit, &label, ty, row, col],
+        )
+        .await?;
+    }
     Ok(())
 }

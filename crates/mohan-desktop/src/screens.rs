@@ -11,7 +11,12 @@ use serde_json::{Value, json};
 use std::collections::HashMap;
 
 /// Subdivisions with working screens (some delivered ahead of their catalogue phase).
-pub const IMPLEMENTED: &[&str] = &["Adm3a", "Adm3c", "Adm3d", "Adm4a", "Med1a", "Med1b", "Med1c", "Med1d", "Edu3d"];
+/// Every Medical section now has working patient screens (ED board, queue, or ward view).
+pub const IMPLEMENTED: &[&str] = &[
+    "Adm3a", "Adm3c", "Adm3d", "Adm4a", "Edu3d",
+    "Med1a", "Med1b", "Med1c", "Med1d", "Med2a", "Med2b", "Med2c", "Med2d",
+    "Med3a", "Med3b", "Med3c", "Med3d", "Med4a", "Med4b", "Med4c", "Med4d",
+];
 
 fn live(phase: i64, code: &str) -> bool {
     phase <= 1 || IMPLEMENTED.contains(&code)
@@ -237,15 +242,22 @@ pub fn SubdivisionView(code: String) -> Element {
                 }
                 span { class: if is_live { "badge status-badge badge-ok" } else { "badge status-badge badge-muted" }, title: phase_label(phase, &code), {if is_live { "Live" } else { "Planned" }} }
             }
+            if code.starts_with("Med3") && can_view_queue {
+                crate::wards::WardView { key: "ward-{code}", code: code.clone() }
+            }
+            if code.starts_with("Med") && !code.starts_with("Med1") && !code.starts_with("Med3") && can_view_queue {
+                crate::placement::UnitPatients { key: "{code}", code: code.clone(), can_register: has("Med1a:episode.register") }
+            }
             if code == "Adm4a" && has("Adm4a:item.read") { ItemsScreen { can_create: has("Adm4a:item.create") } }
             if code == "Adm3d" && has("Adm3d:audit.read") { AuditScreen {} }
             if code == "Adm3a" { BreakGlassScreen {} }
             if code == "Med2a" && has("Med2a:radha.read") { crate::radha::RadhaRecords { can_import: has("Med2a:radha.import") } }
             if code == "Med2a" { ChartLookup {} }
             if code == "Adm3c" && has("Adm3c:outbox.read") { OutboxScreen {} }
-            if code == "Med1a" && has("Med1a:board.view") { EdBoard { can_register: has("Med1a:episode.register"), filter: None } }
-            if code == "Med1b" && has("Med1a:board.view") { EdBoard { can_register: false, filter: Some("trauma".to_string()) } TraumaReference {} }
-            if code == "Med1c" && has("Med1a:board.view") { EdBoard { can_register: false, filter: Some("burn".to_string()) } }
+            if code == "Med1a" && has("Med1a:board.view") { EdBoard { can_register: has("Med1a:episode.register"), unit: None } }
+            if code == "Med1b" && has("Med1a:board.view") { EdBoard { can_register: has("Med1a:episode.register"), unit: Some("Med1b".to_string()) } TraumaReference {} }
+            if code == "Med1c" && has("Med1a:board.view") { EdBoard { can_register: has("Med1a:episode.register"), unit: Some("Med1c".to_string()) } }
+            if code == "Med1d" && has("Med1a:board.view") { EdBoard { can_register: has("Med1a:episode.register"), unit: Some("Med1d".to_string()) } }
             if code == "Med1d" { CodesHome { can_run: has("Med1d:code.run") } }
             if code == "Edu3d" && has("Edu3d:content.read") { ContentRegistry { can_approve: has("Edu3d:content.approve") } }
             if !IMPLEMENTED.contains(&code.as_str()) && phase > 1 {

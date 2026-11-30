@@ -30,6 +30,18 @@ Patients using the RADHA app can share their profile, clinical record and lab re
 file with a share code. In **Medical › Outpatients › OPD**, open the file, review and correct it, add notes, and
 send an updated file back. Details: [docs/06-radha-shared-records.md](docs/06-radha-shared-records.md).
 
+## Patients
+
+Find any patient from the top bar (name, UHID, ABHA number or phone), open their page to complete or correct
+their details and confirm their identity, and see every visit with its moves between sections. A returning
+patient gets a new visit, not a second record — the arrival form shows possible matches as you type.
+**Active Visits** lists everyone in the hospital now. Non-emergency sections run as **queues** (tokens,
+priority, call to room, waiting-room screen); **Appointments** can be booked, checked in and tracked;
+Inpatients sections have a **ward view** with beds and admission requests from the ED; **Lists** hold named
+groups of patients. Patients can be registered to, listed in and sent
+between any Medical section ([docs/08-patient-sections.md](docs/08-patient-sections.md)). The roadmap for the
+rest of the OpenMRS-style features is in [docs/09-openmrs-feature-plan.md](docs/09-openmrs-feature-plan.md).
+
 ## Use it in a browser (Hugging Face)
 
 The full app also runs in a browser, with nothing to install: **[huggingface.co/spaces/drtejassheth/MOHAN](https://huggingface.co/spaces/drtejassheth/MOHAN)**

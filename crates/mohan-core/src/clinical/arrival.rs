@@ -43,6 +43,32 @@ pub fn mlc_suggestion(presentation: &str, complaint: &str, known: bool) -> Optio
     None
 }
 
+/// The Emergency section a presentation belongs to, and back. Emergency sections (Med1a–d) are where an
+/// ED episode lives; every other Medical section holds the patient without one.
+pub fn emergency_unit(presentation: &str) -> &'static str {
+    match presentation {
+        "trauma" => "Med1b",
+        "burn" => "Med1c",
+        "cardiac_arrest" => "Med1d",
+        _ => "Med1a",
+    }
+}
+
+pub fn emergency_presentation(unit: &str) -> Option<&'static str> {
+    match unit {
+        "Med1a" => Some("medical"),
+        "Med1b" => Some("trauma"),
+        "Med1c" => Some("burn"),
+        "Med1d" => Some("cardiac_arrest"),
+        _ => None,
+    }
+}
+
+/// Sections a patient can be placed in: the Medical ring (Med1a–Med4d).
+pub fn is_patient_unit(code: &str) -> bool {
+    code.starts_with("Med") && crate::is_subdivision_code(code)
+}
+
 /// Resuscitation population used when a code is started straight from arrival (same cut-off as the code panel).
 pub fn arrival_code_population(age_years: Option<f64>) -> &'static str {
     if age_years.is_some_and(|a| a < 12.0) { "paediatric" } else { "adult" }
@@ -69,6 +95,15 @@ mod tests {
         // "rta" inside another word must not match.
         assert_eq!(mlc_suggestion("medical", "Aortic dissection suspected, mortality risk", true), None);
         assert_eq!(mlc_suggestion("trauma", "Twisted ankle while walking", true), None);
+    }
+
+    #[test]
+    fn sections_map_to_presentations() {
+        for p in ["medical", "trauma", "burn", "cardiac_arrest"] {
+            assert_eq!(emergency_presentation(emergency_unit(p)), Some(p));
+        }
+        assert_eq!(emergency_presentation("Med2a"), None);
+        assert!(is_patient_unit("Med3b") && !is_patient_unit("Adm1a") && !is_patient_unit("Med9z"));
     }
 
     #[test]

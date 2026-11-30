@@ -1,7 +1,9 @@
 //! Med1a — emergency department board and arrival registration.
 use crate::api::{self, J, fmt_dur, human, minutes_since, parse_iso, short_time};
 use crate::app::{Ctx, Route};
+use crate::med1::arrival::ARRIVAL_UNIT;
 use crate::med1::common::TriagePill;
+use crate::placement::unit_name;
 use dioxus::prelude::*;
 use serde_json::Value;
 
@@ -20,8 +22,9 @@ fn care_label(level: &str) -> Option<&'static str> {
 }
 
 #[component]
-pub fn EdBoard(can_register: bool, filter: Option<String>) -> Element {
+pub fn EdBoard(can_register: bool, unit: Option<String>) -> Element {
     let ctx = use_context::<Ctx>();
+    let unit_sig = use_signal(|| unit.clone());
     let mut rows = use_signal(Vec::<Value>::new);
     let mut offset = use_signal(|| 0i64);
     let mut recent = use_signal(|| false);
@@ -31,9 +34,13 @@ pub fn EdBoard(can_register: bool, filter: Option<String>) -> Element {
 
     // Poll every 15 s (and immediately when "show departed" changes).
     let _poll = use_resource(move || async move {
-        let path = if recent() { "/v1/ed/board?include=recent" } else { "/v1/ed/board" };
+        let path = match (recent(), unit_sig()) {
+            (r, Some(u)) => format!("/v1/ed/board?unit={u}{}", if r { "&include=recent" } else { "" }),
+            (true, None) => "/v1/ed/board?include=recent".to_string(),
+            (false, None) => "/v1/ed/board".to_string(),
+        };
         let _ = tick();
-        match api::get(path).await {
+        match api::get(&path).await {
             Ok(r) => {
                 rows.set(r.arr("episodes"));
                 if let Some(t) = r.ostr("serverTime").as_deref().and_then(parse_iso) {
@@ -53,17 +60,11 @@ pub fn EdBoard(can_register: bool, filter: Option<String>) -> Element {
     });
 
     let all = rows.read().clone();
-    let shown: Vec<Value> = match &filter {
-        Some(f) => all.iter().filter(|r| r.str_("presentation") == *f).cloned().collect(),
-        None => all.clone(),
-    };
+    let shown: Vec<Value> = all.clone();
+    let whole = unit.is_none();
     let active: Vec<&Value> = all.iter().filter(|r| r.str_("status") != "departed").collect();
     let cnt = |c: Option<&str>| active.iter().filter(|r| r.ostr("triageCategory").as_deref() == c).count();
-    let title = match filter.as_deref() {
-        Some("trauma") => "Trauma",
-        Some("burn") => "Burns",
-        _ => "ED Board",
-    };
+    let title = unit.as_deref().map(|u| unit_name(&ctx, u)).unwrap_or_else(|| "ED Board".to_string());
     rsx! {
         div { class: "card",
             div { class: "card-head",
@@ -75,15 +76,15 @@ pub fn EdBoard(can_register: bool, filter: Option<String>) -> Element {
                     span { class: "tri tri-none", {format!("WAITING {}", cnt(None))} }
                     label { class: "check", input { r#type: "checkbox", checked: recent(), onchange: move |e| recent.set(e.checked()) } " Departed" }
                     if can_register {
-                        button { class: "btn btn-primary", onclick: move |_| ctx.go(Route::Arrival), "+ Arrival" }
+                        button { class: "btn btn-primary", onclick: move |_| { *ARRIVAL_UNIT.write() = Some(unit_sig().unwrap_or_else(|| "Med1a".into())); ctx.go(Route::Arrival); }, "+ Arrival" }
                     }
                 }
             }
             if let Some(e) = err() { p { class: "small text-danger", title: "{e}", {format!("Not updated since {} — data may be stale", short_time(last_load().as_deref()))} } }
             table { class: "table board",
-                thead { tr { th { "Triage" } th { "Patient" } th { "Reason" } th { "Waiting" } th { "Area" } th { "Doctor" } th { "Flags" } } }
+                thead { tr { th { "Triage" } th { "Patient" } th { "Reason" } if whole { th { "Section" } } th { "Waiting" } th { "Area" } th { "Doctor" } th { "Flags" } } }
                 tbody {
-                    if shown.is_empty() { tr { td { colspan: 7, class: "muted", "No patients." } } }
+                    if shown.is_empty() { tr { td { colspan: 8, class: "muted", "No patients." } } }
                     for r in shown.iter() {
                         {
                             let id = r.str_("id");
@@ -103,7 +104,8 @@ pub fn EdBoard(can_register: bool, filter: Option<String>) -> Element {
                                         if r.flag("provisional") { span { class: "badge badge-warn", "PROV" } }
                                         div { class: "small muted", {format!("{} · {}, {age}", r.str_("uhid"), r.str_("sex"))} }
                                     }
-                                    td { {r.str_("complaint")} div { class: "small muted", {format!("{} · {}", human(&r.str_("presentation")), human(&r.str_("arrivalMode")))} } }
+                                    td { {r.str_("complaint")} div { class: "small muted", {human(&r.str_("arrivalMode"))} } }
+                                    if whole { td { span { class: "badge", {r.ostr("unitCode").map(|u| unit_name(&ctx, &u)).unwrap_or_default()} } } }
                                     td {
                                         {format!("{} · ", short_time(r.ostr("arrivalAt").as_deref()))}
                                         span { class: if breach { "text-danger strong" } else { "" }, {format!("{}{}", fmt_dur(waited), if breach { " ⚠ over target" } else { "" })} }

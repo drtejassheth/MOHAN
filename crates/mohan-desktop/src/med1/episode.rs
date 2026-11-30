@@ -3,6 +3,7 @@ use crate::api::{self, J, fmt_time, from_local_input, human, short_time, to_loca
 use crate::app::{Ctx, Route};
 use crate::med1::arrival::{ArrivalSummary, GENERAL_FLAGS, care_steps};
 use crate::med1::burns::BurnsPanel;
+use crate::placement::{SendTo, unit_name};
 use crate::med1::common::*;
 use dioxus::prelude::*;
 use mohan_core::clinical::*;
@@ -60,7 +61,7 @@ pub fn EpisodeView(id: String) -> Element {
         section {
             button { class: "link small", onclick: move |_| ctx.go(Route::Sub("Med1a".into())), "← Board" }
             PatientBanner { b: b.clone() }
-            ArrivalSummary { episode_id: b["episode"].str_("id") }
+            ArrivalSummary { episode_id: Some(b["episode"].str_("id")) }
             if !closed { NextSteps { b: b.clone(), ontab: move |t: &'static str| tab.set(Some(tab_of(t))), reload } }
             if closed { p { class: "alert alert-info", {format!("Episode ended {} — read-only.", fmt_time(b["episode"].ostr("departedAt").as_deref()))} } }
             div { class: "tabs", role: "tablist",
@@ -98,6 +99,8 @@ fn NextSteps(b: Value, ontab: EventHandler<&'static str>, reload: EventHandler<(
     let ctx = use_context::<Ctx>();
     let act = use_act();
     let steps = care_steps(&b);
+    let visit = b["visit"].as_object().filter(|v| v.get("status").and_then(|s| s.as_str()) == Some("active"))
+        .map(|v| (v["id"].as_str().unwrap_or("").to_string(), v["version"].as_i64().unwrap_or(0), v["unitCode"].as_str().unwrap_or("").to_string()));
     let next = steps.iter().position(|s| !s.done);
     let e = b["episode"].clone();
     let me_id = ctx.me.read().as_ref().map(|m| m["user"].str_("id")).unwrap_or_default();
@@ -138,6 +141,14 @@ fn NextSteps(b: Value, ontab: EventHandler<&'static str>, reload: EventHandler<(
                             "{s.label}"
                         }
                     }
+                }
+            }
+            if let Some((vid, vv, vu)) = visit.clone() {
+                span { class: "path-section", title: "Section the patient is in", {unit_name(&ctx, &vu)} }
+                if ctx.has(&format!("{vu}:queue.work")) {
+                    SendTo { visit_id: vid, version: vv, current: vu, ondone: move |to: String| {
+                        if to.starts_with("Med1") { reload.call(()) } else { ctx.go(Route::Sub(to)) }
+                    } }
                 }
             }
             if can_take {
@@ -618,6 +629,7 @@ fn FlowPanel(b: Value, reload: EventHandler<()>) -> Element {
     let mut doc = use_signal(|| e.str_("assignedDoctorId"));
     let mut reason = use_signal(String::new);
     let mut disp = use_signal(|| "admit".to_string());
+    let mut admit_to = use_signal(|| "Med3a".to_string());
     let mut note = use_signal(String::new);
     let act = use_act();
     use_hook(move || {
@@ -682,9 +694,15 @@ fn FlowPanel(b: Value, reload: EventHandler<()>) -> Element {
                     div { class: "inline-form",
                         label { "Decision " select { value: "{disp}", onchange: move |x| disp.set(x.value()),
                             for d in ["admit", "to_ot", "transfer_out", "discharge", "lama", "absconded", "death"] { option { key: "{d}", value: "{d}", {human(d)} } } } }
+                        if disp() == "admit" {
+                            label { "Admit to " select { value: "{admit_to}", onchange: move |x| admit_to.set(x.value()),
+                                for (c, n) in ctx.all_subs().iter().filter(|s| s.str_("code").starts_with("Med3")).map(|s| (s.str_("code"), s.str_("name"))) {
+                                    option { key: "{c}", value: "{c}", "{n}" } } } }
+                        }
                         label { class: "grow", "Note " input { value: "{note}", oninput: move |x| note.set(x.value()) } }
                         button { class: "btn btn-primary", disabled: act.busy() || note.read().trim().chars().count() < 3, onclick: move |_| { let id = i5.clone(); spawn(async move {
-                            let body = json!({ "expectedVersion": version, "disposition": disp(), "note": note() });
+                            let mut body = json!({ "expectedVersion": version, "disposition": disp(), "note": note() });
+                            if disp() == "admit" { body["admitTo"] = json!(admit_to()); }
                             if act.run(Some("Disposition recorded"), api::post(&format!("/v1/ed/episodes/{id}/disposition"), body)).await.is_some() { note.set(String::new()); reload.call(()); }
                         }); }, "Save" }
                     }

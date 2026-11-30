@@ -1,9 +1,14 @@
+pub mod appointments;
 pub mod burns;
 pub mod codes;
 pub mod content;
 pub mod ed;
 pub mod ed_common;
 pub mod items;
+pub mod lists;
+pub mod patients;
 pub mod radha;
 pub mod security;
 pub mod tasks;
+pub mod visits;
+pub mod wards;
