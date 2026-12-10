@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOHAN hospital network</title>
+<meta name="claude:search" content="A website for MOHAN, a hospital operations app organised as four rings — Medical, Maintenance, Administration and Education — with 64 sections. It shows an interactive ring map of the hospital, how one entry at arrival drives billing, lab, pharmacy and reminders, the feature list, app screenshots, the technology and how to try it. Dark, glowing product landing page in the app's own colours.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE product website for a hospital platform: precise, calm, confident
+   IDEA the app's own ring catalogue: the hospital drawn as four concentric rings of 4 departments × 4 sections
+   PICTURE a large ring map, 64 cells lit where working, a patient's journey lighting cell by cell; tap a department to see its sections
+   COLOUR the app's night ground #050912 with cyan #22d3ee; ring colours rose, teal, blue, violet from the logo; light theme on #eef2f8
+   TYPE Sora for display, Inter for text
+   LAYOUT laptop: title and actions over a wide band holding ring map beside its legend panel; phone: title, map, panel stacked */
+:root{color-scheme:light dark;--bg:light-dark(#eef2f8,#050912);--bg2:light-dark(#ffffff,#0b1222);--line:light-dark(#d6dde9,#1c2742);--ink:light-dark(#0c1424,#e6ecf7);--mute:light-dark(#4b5870,#97a3ba);--acc:light-dark(#0786a3,#22d3ee);--acc-ink:light-dark(#fff,#031219);--med:light-dark(#e11d48,#fb7185);--mnt:light-dark(#0d9488,#2dd4bf);--adm:light-dark(#2563eb,#60a5fa);--edu:light-dark(#7c3aed,#c084fc)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;letter-spacing:-.02em;line-height:1.08;margin:0;text-wrap:balance}
+h2{font-size:clamp(28px,3.6vw,42px);margin-bottom:12px}
+h3{font-size:19px}
+p{margin:0 0 12px}
+a{color:var(--acc)}
+img{max-width:100%;display:block}
+.band{padding-block:clamp(36px,5vw,72px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lead{color:var(--mute);max-width:66ch;font-size:17px}
+.tint{background:var(--bg2);border-block:1px solid var(--line)}
+nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
+.navin{max-width:1240px;margin:0 auto;display:flex;gap:18px;align-items:center;flex-wrap:wrap;padding:10px max(5vw,16px)}
+.brand{display:flex;gap:10px;align-items:center;font:700 18px Sora,sans-serif;color:var(--ink);text-decoration:none;letter-spacing:.06em}
+.links{display:flex;gap:4px 16px;flex-wrap:wrap;margin-left:auto}
+.links a{color:var(--mute);text-decoration:none;font-weight:500;font-size:15px;padding:8px 2px}
+.links a:hover{color:var(--ink)}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:12px;font-weight:600;text-decoration:none;border:1px solid var(--line);color:var(--ink);background:var(--bg2)}
+.btn.pri{background:var(--acc);color:var(--acc-ink);border-color:var(--acc)}
+.btn:focus-visible,.cell:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:3px}
+.hero{background:radial-gradient(900px 520px at 85% 10%,color-mix(in srgb,var(--acc) 14%,transparent),transparent 65%),radial-gradient(700px 480px at 0% 90%,color-mix(in srgb,var(--edu) 12%,transparent),transparent 60%)}
+.hgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:28px}
+.htop{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:24px;align-items:end}
+.hero h1{font-size:clamp(40px,6vw,72px)}
+.hero h1 small{display:block;font-size:clamp(18px,2vw,24px);font-weight:500;color:var(--mute);margin-top:12px;letter-spacing:0}
+.acts{display:flex;gap:10px;flex-wrap:wrap;margin-top:16px}
+.note{font-size:13px;color:var(--mute);margin-top:12px}
+.mapband{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:stretch}
+.fig{position:relative;aspect-ratio:1;max-width:620px;width:100%;margin:0 auto}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.cell{cursor:pointer;transition:opacity .2s}
+.cell.off{opacity:.22}
+.cell.sel{stroke:var(--ink);stroke-width:2.5}
+.trail{opacity:0}
+@media (prefers-reduced-motion:no-preference){.trail{animation:hop 9s infinite}}
+@keyframes hop{0%{opacity:0}4%{opacity:1}14%{opacity:1}20%{opacity:0}100%{opacity:0}}
+.panel{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:22px;display:flex;flex-direction:column;gap:14px}
+.ringtabs{display:flex;gap:8px;flex-wrap:wrap}
+.ringtabs button{font:600 14px Inter,sans-serif;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;display:flex;gap:8px;align-items:center}
+.ringtabs button[aria-pressed=true]{background:color-mix(in srgb,var(--c) 18%,transparent);border-color:var(--c)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+.divs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.div{border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;background:transparent;color:inherit;text-align:left;font:inherit}
+.div[aria-pressed=true]{border-color:var(--c);box-shadow:inset 0 0 0 1px var(--c)}
+.div b{display:block;font-family:Sora,sans-serif;font-size:15px}
+.div span{font-size:13px;color:var(--mute)}
+.secs{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.secs li{display:flex;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:10px;background:color-mix(in srgb,var(--c) 8%,transparent)}
+.tag{font-size:13px;font-weight:600;white-space:nowrap}
+.tag.live{color:var(--c)}
+.tag.plan{color:var(--mute)}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(7em,1fr));gap:12px}
+.figs div{border-left:3px solid var(--acc);padding:4px 0 4px 14px}
+.figs b{display:block;font:700 clamp(26px,3vw,36px) Sora,sans-serif;font-variant-numeric:tabular-nums}
+.figs span{color:var(--mute);font-size:14px}
+.line{position:relative;display:grid;gap:14px;margin-top:22px}
+.stop{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:18px;align-items:start;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--bg)}
+.stop .when{font:600 16px Sora,sans-serif;display:flex;gap:10px;align-items:flex-start}
+.stop .when i{width:12px;height:12px;border-radius:50%;background:var(--c,var(--acc));margin-top:5px;flex:none;box-shadow:0 0 0 4px color-mix(in srgb,var(--c,var(--acc)) 22%,transparent)}
+.stop ul{margin:0;padding-left:18px;color:var(--mute)}
+.stop li{margin:2px 0}
+.stop li b{color:var(--ink);font-weight:600}
+.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:22px}
+.card{border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--bg2)}
+.card h3{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.card ul{margin:0;padding-left:18px;color:var(--mute);font-size:15px}
+.card li{margin:3px 0}
+.card .src{font-size:13px;color:var(--mute);margin-top:10px}
+.shots{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:12px;margin-top:20px}
+.shots figure{flex:0 0 min(86%,620px);scroll-snap-align:start;margin:0}
+.shots img{border-radius:14px;border:1px solid var(--line);width:100%;height:auto}
+.shots figcaption{font-size:14px;color:var(--mute);margin-top:8px}
+.shotnav{display:flex;gap:8px;margin-top:6px}
+.shotnav button{min-width:44px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg2);color:var(--ink);font-size:18px;cursor:pointer}
+.arch{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:22px}
+.stack3{display:grid;gap:8px}
+.layer{border-radius:12px;padding:12px 14px;border:1px solid var(--line);background:var(--bg)}
+.layer b{display:block;font-family:Sora,sans-serif}
+.layer span{font-size:14px;color:var(--mute)}
+.arrow{text-align:center;color:var(--mute);font-size:14px}
+.steps{counter-reset:s;display:grid;gap:12px;margin:20px 0 0;padding:0;list-style:none}
+.steps li{counter-increment:s;display:grid;grid-template-columns:44px minmax(0,1fr);gap:14px;align-items:start}
+.steps li::before{content:counter(s);width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font:700 18px Sora,sans-serif;background:var(--acc);color:var(--acc-ink)}
+.roles{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.roles code{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:3px 8px;font-size:14px}
+.try{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+footer{border-top:1px solid var(--line)}
+.foot{display:flex;gap:16px 28px;flex-wrap:wrap;justify-content:space-between;align-items:center;color:var(--mute);font-size:14px}
+@media(max-width:900px){.mapband,.try,.arch{grid-template-columns:minmax(0,1fr)}.grid3{grid-template-columns:repeat(2,minmax(0,1fr))}.htop{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.grid3,.divs{grid-template-columns:minmax(0,1fr)}.stop{grid-template-columns:minmax(0,1fr);gap:8px}.links{margin-left:0;flex-wrap:nowrap;overflow-x:auto;width:100%}.links a{flex:none}.panel{padding:16px}}
+</style>
+</head>
+<body>
+<nav aria-label="Site">
+  <div class="navin">
+    <a class="brand" href="#top" aria-label="MOHAN home">
+      <svg width="30" height="30" viewBox="0 0 40 40" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#22d3ee"/><stop offset=".55" stop-color="#818cf8"/><stop offset="1" stop-color="#f472b6"/></linearGradient></defs><path d="M20 2.5 35.2 11.2v17.6L20 37.5 4.8 28.8V11.2Z" fill="none" stroke="url(#lg)" stroke-width="2.4"/><circle cx="20" cy="12.5" r="3" fill="#fb7185"/><circle cx="27.5" cy="20" r="3" fill="#2dd4bf"/><circle cx="20" cy="27.5" r="3" fill="#60a5fa"/><circle cx="12.5" cy="20" r="3" fill="#c084fc"/><path d="M20 15.5v9M15.5 20h9" stroke="url(#lg)" stroke-width="1.6" stroke-linecap="round"/></svg>
+      MOHAN
+    </a>
+    <div class="links">
+      <a href="#rings">Rings</a><a href="#once">Enter once</a><a href="#features">Features</a><a href="#screens">Screens</a><a href="#built">Built with</a><a href="#try">Try it</a>
+    </div>
+  </div>
+</nav>
+
+<header class="band hero" id="top">
+  <div class="wrap hgrid">
+    <div class="htop">
+      <h1>MOHAN<small>Multi-Operative Hospital Administration Network — the whole hospital in four rings, driven by one entry at arrival.</small></h1>
+      <div>
+        <p class="lead">Register a patient once. Their queue token, emergency episode, fees, orders, results, medicines, bill and reminders follow without anyone typing them again.</p>
+        <div class="acts">
+          <a class="btn pri" href="https://huggingface.co/spaces/drtejassheth/MOHAN">Open the app</a>
+          <a class="btn" href="https://github.com/drtejassheth/MOHAN">Source code</a>
+        </div>
+        <p class="note">Test version · synthetic data only · not for patient care</p>
+      </div>
+    </div>
+    <div class="mapband" id="rings">
+      <div class="fig" aria-label="Ring map of the hospital: four rings of four departments with four sections each">
+        <svg id="map" viewBox="-300 -300 600 600" role="img"></svg>
+      </div>
+      <div class="panel" id="panel" aria-live="polite">
+        <div class="ringtabs" id="tabs" role="group" aria-label="Rings"></div>
+        <div class="divs" id="divs"></div>
+        <ul class="secs" id="secs"></ul>
+        <p class="note" id="sum"></p>
+      </div>
+    </div>
+  </div>
+</header>
+
+<section class="band tint" aria-label="MOHAN in figures">
+  <div class="wrap figs" id="figs"></div>
+</section>
+
+<section class="band" id="once">
+  <div class="wrap">
+    <h2>Enter it once; the hospital follows</h2>
+    <p class="lead">Every action below is one step for a person. What follows it happens on the server, in the same transaction, and is written to a hash-chained audit trail.</p>
+    <div class="line" id="line"></div>
+  </div>
+</section>
+
+<section class="band tint" id="features">
+  <div class="wrap">
+    <h2>Everything a hospital runs on</h2>
+    <p class="lead">Built ring by ring, with features modelled on the OpenMRS family of open-source projects and re-implemented in MOHAN's own code.</p>
+    <div class="grid3" id="cards"></div>
+  </div>
+</section>
+
+<section class="band" id="screens">
+  <div class="wrap">
+    <h2>Short labels, calm screens</h2>
+    <p class="lead">One or two words per tab and button, longer help on hover. Departments are single pages with their sections as tabs.</p>
+    <div class="shots" id="shots" tabindex="0" aria-label="Screenshots"></div>
+    <div class="shotnav"><button id="prev" aria-label="Previous screenshot">‹</button><button id="next" aria-label="Next screenshot">›</button></div>
+    <p class="note">Screens from the development build with synthetic patients.</p>
+  </div>
+</section>
+
+<section class="band tint" id="built">
+  <div class="wrap">
+    <h2>One Rust codebase, two ways to run</h2>
+    <p class="lead">The same screens and the same server run as a desktop app beside PostgreSQL, or compiled to WebAssembly inside a single browser page with PostgreSQL (PGlite) stored in that browser.</p>
+    <div class="arch">
+      <div class="card"><h3>Desktop and server</h3>
+        <div class="stack3">
+          <div class="layer"><b>mohan-desktop</b><span>Dioxus screens in the system web view (macOS, Windows, Linux)</span></div>
+          <div class="arrow">HTTP</div>
+          <div class="layer"><b>mohan-api</b><span>axum server: permissions, idempotency, outbox, hash-chained audit</span></div>
+          <div class="arrow">SQL</div>
+          <div class="layer"><b>PostgreSQL</b><span>15 forward-only migrations, checksummed</span></div>
+        </div>
+      </div>
+      <div class="card"><h3>In a browser, nothing to install</h3>
+        <div class="stack3">
+          <div class="layer"><b>Screens + server as WebAssembly</b><span>the same Rust code, compiled once for the web</span></div>
+          <div class="arrow">in-page calls</div>
+          <div class="layer"><b>PGlite</b><span>PostgreSQL in IndexedDB — each browser keeps its own synthetic hospital</span></div>
+          <div class="arrow">static hosting</div>
+          <div class="layer"><b>Hugging Face Space</b><span>private, served as static files</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="grid3">
+      <div class="card"><h3>Standards</h3><ul><li>FHIR R4 bundle export (as used under ABDM)</li><li>DHIS2 data value sets for monthly HMIS figures</li><li>ABHA numbers, ICD-10 codes, LOINC for vitals</li></ul></div>
+      <div class="card"><h3>Safety rails</h3><ul><li>Server is the only place permissions are enforced</li><li>Break-glass access, reviewed afterwards</li><li>Every read of a record and every change audited</li></ul></div>
+      <div class="card"><h3>Tested</h3><ul><li>105 automated tests across the workspace</li><li>Each test runs a real PostgreSQL</li><li>Clinical rules carry their protocol code and version</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="try">
+  <div class="wrap try">
+    <div>
+      <h2>Try it</h2>
+      <ol class="steps">
+        <li><div><b>Open the app in a browser.</b> The Hugging Face Space is private for now; the first load takes about 10 seconds while the synthetic hospital is set up in your browser.</div></li>
+        <li><div><b>Press + Arrival.</b> Name, section and complaint — then watch the queue, the bill and the work lists fill in.</div></li>
+        <li><div><b>Switch user</b> from the top-right menu to see each role's view. No password in this test version.</div></li>
+      </ol>
+      <div class="acts"><a class="btn pri" href="https://huggingface.co/spaces/drtejassheth/MOHAN">Open the app</a></div>
+    </div>
+    <div class="card">
+      <h3>Demo staff</h3>
+      <p class="lead" style="font-size:15px">Each synthetic account sees only what its role allows.</p>
+      <div class="roles" id="roles"></div>
+      <h3 style="margin-top:18px">On a Mac</h3>
+      <p class="lead" style="font-size:15px">Double-click <b>Open MOHAN.command</b> in the project folder: it builds, starts the server and opens the desktop app. <b>Close MOHAN.command</b> shuts both down.</p>
+    </div>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap foot">
+    <span><b style="color:var(--ink)">MOHAN</b> · Hospital Network · development build</span>
+    <span><a href="https://huggingface.co/spaces/drtejassheth/MOHAN">Hugging Face Space</a> · <a href="https://github.com/drtejassheth/MOHAN">GitHub</a></span>
+    <span>Synthetic data only. Not a medical device; not for patient care.</span>
+  </div>
+</footer>
+
+<script>
+{
+const RINGS=[
+ {code:'Med',name:'Medical',c:'--med',divs:[
+  ['Emergency','Emergency and acute resuscitation',['ED Board','Trauma','Burns','Cardiac Arrest']],
+  ['Outpatients','OPD, preventive services and remote care',['OPD','Occupational Health','Infection Control','Telemedicine']],
+  ['Inpatients','Wards, theatre and procedural care',['Wards','Operation Theatre','Maternity','Day Care']],
+  ['Diagnostics','Diagnostic and therapeutic support',['Laboratory','Radiology','Blood Bank','Nutrition']]]},
+ {code:'Mnt',name:'Maintenance',c:'--mnt',divs:[
+  ['Biomedical','Instruments and sterile services',['Equipment','Servicing','CSSD','Sterile Tracking']],
+  ['Mechanical','Engineering and fleet',['Medical Gases','Air, Water','Generator','Ambulances']],
+  ['Facilities','Civil and environmental operations',['Housekeeping','Waste','Laundry','Kitchen']],
+  ['Electrical','Power and electrical safety',['Power Supply','UPS','Critical Areas','Earthing']]]},
+ {code:'Adm',name:'Administration',c:'--adm',divs:[
+  ['People','Patients, records, staff and governance',['Front Office','Medical Records','Rosters','Staff Safety']],
+  ['Finance','Revenue cycle and insurance',['Billing','Payments','Insurance','Accounts']],
+  ['IT','Information systems',['Access','Integrations','IT Support','Audit']],
+  ['Stores','Purchase, stores and supply',['Item List','Purchasing','Stock','Stock Issue']]]},
+ {code:'Edu',name:'Education',c:'--edu',divs:[
+  ['Training','CME, competency and teaching',['CME','Competency','Residency','Teaching']],
+  ['Simulation','Clinical simulation and drills',['Scenarios','Safeguards','Drills','Debriefing']],
+  ['Research','Research and reference knowledge',['Ethics','Datasets','Oversight','Protocols']],
+  ['Patient Education','Patient and caregiver literacy',['Materials','Assignment','Delivery','Teach-back']]]}
+];
+const LIVE=new Set(['Med1a','Med1b','Med1c','Med1d','Med2a','Med2b','Med2c','Med2d','Med3a','Med3b','Med3c','Med3d','Med4a','Med4b','Med4c','Med4d',
+ 'Adm1a','Adm1b','Adm1c','Adm2a','Adm2b','Adm3a','Adm3b','Adm3c','Adm3d','Adm4a','Adm4b','Adm4c','Adm4d','Edu3d']);
+const JOURNEY=['Adm1a','Med2a','Med4a','Adm4d','Adm2b'];
+const code=(r,d,s)=>r.code+(d+1)+'abcd'[s];
+let sel={r:0,d:0};
+const svg=document.getElementById('map');
+const pt=(a,r)=>[Math.sin(a)*r,-Math.cos(a)*r];
+const arc=(a0,a1,r0,r1)=>{const[p,q]=[pt(a0,r1),pt(a1,r1)],[u,v]=[pt(a1,r0),pt(a0,r0)],L=a1-a0>Math.PI?1:0;
+ return `M${p[0].toFixed(1)} ${p[1].toFixed(1)}A${r1} ${r1} 0 ${L} 1 ${q[0].toFixed(1)} ${q[1].toFixed(1)}L${u[0].toFixed(1)} ${u[1].toFixed(1)}A${r0} ${r0} 0 ${L} 0 ${v[0].toFixed(1)} ${v[1].toFixed(1)}Z`};
+function drawMap(){
+ const radii=[[238,292],[180,230],[122,172],[64,114]];
+ let h='';
+ RINGS.forEach((R,ri)=>{const[r0,r1]=radii[ri];
+  R.divs.forEach((D,di)=>{for(let si=0;si<4;si++){
+   const g=.035,a0=(di*4+si)/16*2*Math.PI+g/2+(si===0?.03:0),a1=(di*4+si+1)/16*2*Math.PI-g/2-(si===3?.03:0);
+   const c=code(R,di,si),on=LIVE.has(c),s=ri===sel.r&&di===sel.d;
+   h+=`<path class="cell${on?'':' off'}${s?' sel':''}" d="${arc(a0,a1,r0,r1)}" fill="var(${R.c})" data-r="${ri}" data-d="${di}" tabindex="0" role="button" aria-label="${R.divs[di][0]}: ${R.divs[di][2][si]}${on?', working':', planned'}"><title>${R.divs[di][2][si]} (${c})</title></path>`;
+   const j=JOURNEY.indexOf(c);
+   if(j>=0)h+=`<path class="trail" d="${arc(a0,a1,r0,r1)}" fill="#fff" fill-opacity=".55" style="animation-delay:${j*1.5}s" pointer-events="none"/>`;
+  }});
+ });
+ h+=`<circle r="54" fill="var(--bg2)" stroke="var(--line)"/><g transform="translate(-26 -26) scale(1.3)"><path d="M20 2.5 35.2 11.2v17.6L20 37.5 4.8 28.8V11.2Z" fill="none" stroke="url(#lg)" stroke-width="2.4"/><circle cx="20" cy="12.5" r="3" fill="#fb7185"/><circle cx="27.5" cy="20" r="3" fill="#2dd4bf"/><circle cx="20" cy="27.5" r="3" fill="#60a5fa"/><circle cx="12.5" cy="20" r="3" fill="#c084fc"/></g>`;
+ svg.innerHTML=h;
+}
+function drawPanel(){
+ const R=RINGS[sel.r],c=`var(${R.c})`;
+ document.getElementById('panel').style.setProperty('--c',c);
+ document.getElementById('tabs').innerHTML=RINGS.map((x,i)=>`<button style="--c:var(${x.c})" aria-pressed="${i===sel.r}" data-r="${i}"><span class="dot"></span>${x.name}</button>`).join('');
+ document.getElementById('divs').innerHTML=R.divs.map((D,i)=>`<button class="div" aria-pressed="${i===sel.d}" data-d="${i}"><b>${D[0]}</b><span>${D[1]}</span></button>`).join('');
+ const D=R.divs[sel.d];
+ document.getElementById('secs').innerHTML=D[2].map((s,i)=>{const k=code(R,sel.d,i),on=LIVE.has(k);return `<li><span>${s}</span><span class="tag ${on?'live':'plan'}">${on?'Working':'Planned'}</span></li>`}).join('');
+ const n=R.divs.flatMap((_,di)=>[0,1,2,3].map(si=>code(R,di,si))).filter(k=>LIVE.has(k)).length;
+ document.getElementById('sum').textContent=`${R.name}: ${n} of 16 sections working. Tap a ring segment or a department to explore.`;
+}
+function pick(r,d){sel={r,d};drawMap();drawPanel()}
+svg.addEventListener('click',e=>{const t=e.target.closest('.cell');if(t)pick(+t.dataset.r,+t.dataset.d)});
+svg.addEventListener('keydown',e=>{const t=e.target.closest('.cell');if(t&&(e.key==='Enter'||e.key===' ')){e.preventDefault();pick(+t.dataset.r,+t.dataset.d)}});
+document.getElementById('tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)pick(+b.dataset.r,0)});
+document.getElementById('divs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)pick(sel.r,+b.dataset.d)});
+pick(0,0);
+
+const FIGS=[['4','process rings'],['16','departments'],['64','sections'],[String(LIVE.size),'sections working'],['105','automated tests'],['1','browser tab runs it all']];
+document.getElementById('figs').innerHTML=FIGS.map(f=>`<div><b>${f[0]}</b><span>${f[1]}</span></div>`).join('');
+
+const LINE=[
+ ['--adm','+ Arrival','name, section, complaint',['Patient record with a <b>UHID and check digit</b> — or the returning patient, found by sound-alike search','A <b>visit</b> in the chosen section with a <b>queue token</b>','The section\'s <b>visit fee</b> on the bill','In Emergency: an <b>ED episode</b>, triage and, for injuries, a <b>medico-legal task</b>']],
+ ['--med','Vitals','one row of numbers',['Abnormal values flagged; a <b>critical value</b> makes an urgent to-do for the section','Weight carried onto the visit; BMI worked out']],
+ ['--med','Note','history, examination, diagnoses',['Each new diagnosis added to the <b>problem list</b>']],
+ ['--med','Order','test, scan or medicine',['Test or scan <b>billed</b> at once; withdrawn if cancelled','Medicine checked against <b>recorded allergies</b>','Quantity worked out: dose × times a day × days']],
+ ['--med','Result','numbers from the lab',['Flagged against reference ranges','A <b>critical result</b> calls itself through as an urgent to-do for the ordering section']],
+ ['--adm','Dispense','quantity given',['Stock taken from the <b>earliest-expiring batch</b>','Each unit <b>billed</b>; part-dispensing tracked']],
+ ['--med','Book','an operation or an appointment',['Theatre: ward gets the <b>pre-op checklist</b>; finishing writes the operation note and bills theatre charges','Appointment: a <b>reminder</b> queued for the day before; cancelling removes it']],
+ ['--adm','Payment','amount and mode',['Receipt number, balance, the day\'s collection by mode']]
+];
+document.getElementById('line').innerHTML=LINE.map(s=>`<div class="stop" style="--c:var(${s[0]})"><div class="when"><i></i><div>${s[1]}<div class="note" style="margin:2px 0 0">${s[2]}</div></div></div><ul>${s[3].map(x=>`<li>${x}</li>`).join('')}</ul></div>`).join('');
+
+const CARDS=[
+ ['--med','Emergency',['Board by triage colour, areas, doctor','Trauma with shock index and massive transfusion','Burns: TBSA, fluid plans, approvals','Cardiac-arrest code runner with prompts'],'MOHAN\'s own emergency modules'],
+ ['--adm','Patients and visits',['Search by name, UHID, ABHA, phone; sound-alike','Details, identity confirmation, next of kin','Queues with tokens and a waiting-room screen','Appointments with clash checks and check-in'],'OpenMRS patient management, queue'],
+ ['--med','Patient chart',['Vitals, notes, problems, allergies, vaccines','Alerts on the banner: allergy, DNR, isolation, MLC','Body map, files, drug-reaction reports','Find anything in one patient\'s chart'],'OpenMRS patient chart, flags, attachments'],
+ ['--med','Laboratory and radiology',['Work lists: to collect, results due, done','Sample numbers and printed labels','Reference ranges and critical values','Scan booking, findings, impression, PACS link'],'OpenMRS laboratory, radiology'],
+ ['--med','Wards and theatre',['Admission requests straight from the ED','Bed layout, swaps, ward notes, bed set-up','Theatre list per OT without double-booking','Start, finish, operation note'],'OpenMRS ward app, bed management, operation theater'],
+ ['--adm','Pharmacy and stores',['Prescription queue with allergies shown','Batches and expiry, first-expiry-first','Receive, count, issue, write off, history','Reorder list with suggested quantities'],'OpenMRS dispensing, stock management'],
+ ['--adm','Billing and payments',['Charges added as care happens','Discounts with reasons, payer and scheme cards','Cash, UPI, card, insurance, refunds','Receipts and the day\'s collection'],'OpenMRS billing'],
+ ['--edu','Forms and protocols',['Design forms without code; publish versions','Fill from the chart or back-enter paper forms','Clinical protocol registry with approvals'],'OpenMRS form builder, fast data entry'],
+ ['--adm','People, IT and reports',['Staff credentials and a weekly roster','Users and roles; break-glass review; audit','Reports, find-patients lists, reminders','FHIR bundles and DHIS2 monthly figures'],'OpenMRS provider management, admin tools, FHIR2, reporting']
+];
+document.getElementById('cards').innerHTML=CARDS.map(c=>`<div class="card" style="--c:var(${c[0]})"><h3><span class="dot"></span>${c[1]}</h3><ul>${c[2].map(x=>`<li>${x}</li>`).join('')}</ul><p class="src">${c[3].startsWith('MOHAN')?'':'Modelled on: '}${c[3]}</p></div>`).join('');
+
+const SHOTS=[['new-arrival-form.jpg','New arrival: enter once, see what will happen before saving'],['after-registration.jpg','After registration: what was done, in one card'],['opd-queue.jpg','OPD queue with tokens, priority and rooms'],['patient-page-short-labels.jpg','Patient page with short labels'],['appointments.jpg','Appointments by day and month'],['ward-admission-request.jpg','Ward view with an admission request from the ED'],['switch-user.jpg','Switch user to see each role\'s view']];
+const sh=document.getElementById('shots');
+sh.innerHTML=SHOTS.map(s=>`<figure><img src="screens/${s[0]}" alt="${s[1]}" width="800" height="504" loading="lazy"><figcaption>${s[1]}</figcaption></figure>`).join('');
+const step=d=>{const f=sh.querySelector('figure');sh.scrollBy({left:d*((f?f.offsetWidth:600)+16),behavior:'smooth'})};
+document.getElementById('prev').onclick=()=>step(-1);
+document.getElementById('next').onclick=()=>step(1);
+sh.addEventListener('keydown',e=>{if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)});
+
+const ROLES=['front.demo','dr.demo','nurse.demo','lab.demo','rad.demo','pharm.demo','bill.demo','store.demo','mrd.demo','cmo.demo','admin.demo','auditor.demo','master.demo'];
+document.getElementById('roles').innerHTML=ROLES.map(r=>`<code>${r}</code>`).join('');
+}
+</script>
+</body>
+</html>
