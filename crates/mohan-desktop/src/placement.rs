@@ -179,7 +179,6 @@ pub fn UnitPatients(code: String, can_register: bool) -> Element {
                                                     onclick: move |_| queue(v3.clone(), json!({ "expectedVersion": ver, "action": "call", "room": room() })), "Call" }
                                             }
                                             SendTo { visit_id: id.clone(), version: ver, current: code.clone(), ondone: move |_| tick += 1 }
-                                            Discharge { visit_id: id.clone(), version: ver, ondone: move |_| tick += 1 }
                                         }
                                     }
                                 }
@@ -188,7 +187,7 @@ pub fn UnitPatients(code: String, can_register: bool) -> Element {
                     }
                 }
             }
-            if !can_work { p { class: "small muted", "View only " Info { text: format!("Calling, sending on or discharging patients needs work access to {code}.") } } }
+            if !can_work { p { class: "small muted", "View only " Info { text: format!("Calling or sending on patients needs work access to {code}.") } } }
         }
     }
 }
@@ -239,9 +238,9 @@ pub fn QueueScreen(code: String) -> Element {
     }
 }
 
-/// A patient leaves from a non-emergency section.
+/// A patient leaves from a non-emergency section (used by step 8 and the patient page's Next button).
 #[component]
-fn Discharge(visit_id: String, version: i64, ondone: EventHandler<()>) -> Element {
+pub fn Discharge(visit_id: String, version: i64, ondone: EventHandler<()>) -> Element {
     let mut open = use_signal(|| false);
     let mut reason = use_signal(|| "Discharged".to_string());
     let act = use_act();

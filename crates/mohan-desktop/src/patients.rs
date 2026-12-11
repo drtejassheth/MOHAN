@@ -2,7 +2,6 @@
 //! Active Visits page. Features modelled on OpenMRS patient search / registration / active visits.
 use crate::api::{self, J, fmt_dur, fmt_time, human, minutes_since, parse_iso, short_time};
 use crate::app::{Ctx, Route};
-use crate::med1::arrival::{ARRIVAL_PATIENT, ARRIVAL_UNIT};
 use crate::med1::common::{ActStatus, Info, TriagePill, use_act};
 use crate::placement::{SendTo, unit_name};
 use dioxus::prelude::*;
@@ -143,8 +142,6 @@ pub fn PatientPage(id: String) -> Element {
     let visits = d.arr("visits");
     let active = visits.iter().find(|v| v.str_("status") == "active").cloned();
     let can_edit = ctx.has("Adm1a:patient.edit");
-    let can_register = ctx.has("Med1a:episode.register");
-    let p_for_visit = p.clone();
     rsx! {
         section {
             div { class: "pt-banner", aria_label: "Patient",
@@ -176,12 +173,10 @@ pub fn PatientPage(id: String) -> Element {
                                 }
                             }
                         }
-                    } else if can_register {
-                        button { class: "btn btn-primary btn-sm", title: "Register a new visit for this patient (no new record)",
-                            onclick: move |_| { *ARRIVAL_PATIENT.write() = Some(p_for_visit.clone()); *ARRIVAL_UNIT.write() = None; ctx.go(Route::Arrival); }, "+ New visit" }
                     }
                 }
             }
+            crate::journey::JourneyBar { key: "{tick}", detail: d.clone(), ondone: move |_| tick += 1, ontab: move |t: String| tab.set(t) }
             {
                 let can_chart = ctx.has("Med2a:chart.read") || ctx.has("Med2a:chart.write");
                 let tabs: Vec<(&str, &str)> = [("details", "Details"), ("chart", "Chart"), ("orders", "Orders"), ("forms", "Forms"), ("files", "Files"), ("bills", "Bills")]
@@ -384,7 +379,7 @@ fn EditDetails(p: Value, ondone: EventHandler<bool>) -> Element {
 
 // ---------------- Active visits ----------------
 #[component]
-pub fn ActiveVisits() -> Element {
+pub fn ActiveVisits(discharge: bool) -> Element {
     let ctx = use_context::<Ctx>();
     let mut rows = use_signal(Vec::<Value>::new);
     let mut offset = use_signal(|| 0i64);
@@ -410,8 +405,8 @@ pub fn ActiveVisits() -> Element {
     let shown: Vec<&Value> = all.iter().filter(|r| dept.read().is_empty() || r.str_("unitCode").starts_with(dept.read().as_str())).collect();
     rsx! {
         section {
-            div { class: "page-head", div { h1 { "Active Visits" } } }
             div { class: "card",
+                if discharge { p { class: "small muted", "Emergency patients leave through Disposition on their emergency record; everyone else is discharged here. Settle the bill first (step 7)." } }
                 div { class: "seg", role: "radiogroup", aria_label: "Department",
                     button { class: if dept.read().is_empty() { "on" } else { "" }, onclick: move |_| dept.set(String::new()), {format!("All {}", all.len())} }
                     for d in med.arr("divisions") {
@@ -424,13 +419,16 @@ pub fn ActiveVisits() -> Element {
                     }
                 }
                 table { class: "table board",
-                    thead { tr { th { "Patient" } th { "Section" } th { "Reason" } th { "Arrived" } th { "Triage" } } }
+                    thead { tr { th { "Patient" } th { "Section" } th { "Reason" } th { "Arrived" } th { "Triage" } if discharge { th {} } } }
                     tbody {
-                        if shown.is_empty() { tr { td { colspan: 5, class: "muted", "No patients." } } }
+                        if shown.is_empty() { tr { td { colspan: 6, class: "muted", "No patients." } } }
                         for r in shown {
                             {
                                 let pid = r.str_("id");
                                 let waited = minutes_since(r.ostr("arrivedAt").as_deref(), offset());
+                                let ep = r.ostr("edEpisodeId").filter(|_| r.str_("unitCode").starts_with("Med1"));
+                                let (vid, vver) = (r.str_("visitId"), r.int("visitVersion"));
+                                let book = json!({ "id": r.str_("id"), "uhid": r.str_("uhid"), "label": r.str_("label"), "sex": r.str_("sex"), "ageYears": r["ageYears"], "ageIsEstimate": r["ageIsEstimate"] });
                                 rsx! {
                                     tr { key: "{r.str_(\"visitId\")}", class: "clickable", onclick: move |_| ctx.go(Route::Patient(pid.clone())),
                                         td { strong { {r.str_("label")} } " " if r.flag("provisional") { span { class: "badge badge-warn", "PROV" } }
@@ -439,6 +437,15 @@ pub fn ActiveVisits() -> Element {
                                         td { {r.str_("reason")} }
                                         td { {format!("{} · {}", short_time(r.ostr("arrivedAt").as_deref()), fmt_dur(waited))} }
                                         td { if r.ostr("edEpisodeId").is_some() { TriagePill { cat: r.ostr("triageCategory") } } }
+                                        if discharge {
+                                            td { class: "row-actions", onclick: move |e| e.stop_propagation(),
+                                                if let Some(e) = ep { button { class: "btn btn-sm", onclick: move |_| ctx.go(Route::Episode(e.clone())), "Disposition" } }
+                                                else { crate::placement::Discharge { visit_id: vid.clone(), version: vver, ondone: move |_| tick += 1 } }
+                                                if ctx.has("Adm1a:appointment.manage") {
+                                                    button { class: "btn btn-sm", title: "Book a follow-up appointment", onclick: move |_| { *crate::appointments::BOOK_PATIENT.write() = Some(book.clone()); ctx.go(Route::Step(crate::journey::Step::Arrive, "appointments".into())); }, "Follow-up" }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -460,7 +467,7 @@ fn PatientAppointments(p: Value, items: Vec<Value>) -> Element {
                 if ctx.has("Adm1a:appointment.manage") {
                     button { class: "btn btn-sm", onclick: move |_| { *crate::appointments::BOOK_PATIENT.write() = Some(json!({
                         "id": p.str_("id"), "uhid": p.str_("uhid"), "label": label(&p), "sex": p.str_("sex"), "ageYears": p["ageYears"], "ageIsEstimate": p["ageIsEstimate"] }));
-                        ctx.go(Route::Appointments); }, "+ Book" }
+                        ctx.go(Route::Step(crate::journey::Step::Arrive, "appointments".into())); }, "+ Book" }
                 }
             }
             if items.is_empty() { p { class: "muted", "None" } }

@@ -2,9 +2,8 @@
 use crate::api::{self, J, fmt_time, human, new_key};
 use crate::app::{Ctx, Route, refresh_me};
 use crate::icons::*;
-use crate::med1::board::EdBoard;
 use crate::med1::common::{ActStatus, ConfirmButton, Info, use_act};
-use crate::med1::reference::{CodesHome, ContentRegistry, TraumaReference};
+use crate::med1::reference::ContentRegistry;
 use dioxus::prelude::*;
 use mohan_core::schemas::{ITEM_TYPES, TASK_REASON_REQUIRED, task_transitions};
 use serde_json::{Value, json};
@@ -81,15 +80,55 @@ fn EdSnapshot() -> Element {
 pub fn Home() -> Element {
     let ctx = use_context::<Ctx>();
     let mut notes = use_signal(Vec::<Value>::new);
+    let mut counts = use_signal(HashMap::<crate::journey::Step, String>::new);
     use_future(move || async move {
         if let Ok(r) = api::get("/v1/notifications").await {
             notes.set(r.arr("notifications"));
         }
     });
+    // A live figure on each step card: what is waiting there now.
+    use_future(move || async move {
+        use crate::journey::Step;
+        let mut c = HashMap::new();
+        if ctx.has("Adm1a:patient.read") {
+            if let Ok(r) = api::get("/v1/visits/active").await {
+                let v = r.arr("visits");
+                let n = |p: &str| v.iter().filter(|x| x.str_("unitCode").starts_with(p)).count();
+                c.insert(Step::Emergency, format!("{} in emergency", n("Med1")));
+                c.insert(Step::Consult, format!("{} in outpatients", n("Med2")));
+                c.insert(Step::Ward, format!("{} admitted", n("Med3")));
+                c.insert(Step::Discharge, format!("{} in hospital", v.len()));
+            }
+        }
+        let mut tests = vec![];
+        for (perm, path, what) in [("Med4a:lab.work", "/v1/lab/worklist", "lab"), ("Med4b:imaging.work", "/v1/imaging/worklist", "imaging")] {
+            if ctx.has(perm) {
+                if let Ok(r) = api::get(path).await {
+                    tests.push(format!("{} {what}", r["counts"].int("ordered") + r["counts"].int("in_progress")));
+                }
+            }
+        }
+        if !tests.is_empty() {
+            c.insert(Step::Tests, format!("{} waiting", tests.join(" · ")));
+        }
+        if ctx.has("Adm4d:dispense") {
+            if let Ok(r) = api::get("/v1/pharmacy/queue").await {
+                c.insert(Step::Pharmacy, format!("{} to dispense", r["counts"].int("ordered") + r["counts"].int("in_progress")));
+            }
+        }
+        if ctx.has("Adm2a:bill.manage") || ctx.has("Adm2b:payment.take") {
+            if let Ok(r) = api::get("/v1/bills?status=due").await {
+                c.insert(Step::Billing, format!("{} bills due", r.arr("bills").len()));
+            }
+        }
+        counts.set(c);
+    });
     let me = ctx.me.read().clone().unwrap_or_default();
-    let mine: Vec<Value> = ctx.all_subs().into_iter().filter(|s| s.flag("canView")).collect();
     let first_name = me["user"].str_("displayName").split_whitespace().take(2).collect::<Vec<_>>().join(" ");
-    let rings = ctx.rings.read().clone();
+    let steps: Vec<(crate::journey::Step, String)> = crate::journey::Step::ALL
+        .into_iter()
+        .filter_map(|s| crate::journey::step_tabs(&ctx, s).first().map(|t| (s, t.0.clone())))
+        .collect();
     rsx! {
         section {
             div { class: "hero",
@@ -97,74 +136,37 @@ pub fn Home() -> Element {
                     p { class: "eyebrow", {me["facility"].str_("code")} }
                     h1 { {format!("{}, {first_name}", greeting())} }
                 }
-                div { class: "hero-stats",
-                    div { strong { {mine.len().to_string()} } span { "Queues" } }
-                    div { strong { {IMPLEMENTED.len().to_string()} } span { "Live" } }
-                    div { strong { {notes.read().len().to_string()} } span { "Alerts" } }
-                }
             }
             Tour {}
-            if ctx.has("Med1a:episode.register") {
-                button { class: "card quick-arrival", onclick: move |_| ctx.go(Route::Arrival),
-                    span { class: "quick-plus", aria_hidden: "true", "+" }
-                    span { class: "quick-text",
-                        strong { "New Arrival" }
-                    }
-                    ChevronIcon {}
-                }
-            }
+            crate::journey::StepStrip { current: None }
             if ctx.has("Med1a:board.view") { EdSnapshot {} }
-            div { class: "ring-grid",
-                for r in rings.iter() {
+            div { class: "work-grid",
+                for (s, tab) in steps {
                     {
-                        let code = r.str_("code");
-                        let avail = r.arr("divisions").iter().flat_map(|d| d.arr("subdivisions")).filter(|s| s.flag("canView")).count();
-                        let c2 = code.clone();
+                        let n = counts.read().get(&s).cloned();
                         rsx! {
-                            button { key: "{code}", class: "card ring-card ring-{code}", onclick: move |_| ctx.go(Route::Ring(c2.clone())),
-                                div { class: "ring-card-head",
-                                    span { class: "ring-chip", RingIcon { code: code.clone() } }
-                                    div { h2 { {r.str_("name")} } }
+                            button { key: "{s.num()}", class: "card work-card", onclick: move |_| ctx.go(Route::Step(s, tab.clone())),
+                                span { class: "step-num", "{s.num()}" }
+                                span { class: "work-text",
+                                    strong { {s.name()} }
+                                    span { class: "small muted", {s.blurb()} }
+                                    if let Some(n) = n { span { class: "badge", "{n}" } }
                                 }
-                                ol {
-                                    for d in r.arr("divisions") {
-                                        li { key: "{d.str_(\"code\")}", title: d.str_("formalName"), {d.str_("name")} }
-                                    }
-                                }
-                                div { class: "meter", aria_label: "{avail} of 16 queues available", title: "{avail} of 16 queues open to you",
-                                    span { style: format!("width: {}%", avail as f64 / 16.0 * 100.0) }
-                                }
+                                ChevronIcon {}
                             }
                         }
                     }
                 }
             }
-            div { class: "two-col",
-                div { class: "card",
-                    h3 { "My Queues" }
-                    if mine.is_empty() {
-                        p { class: "muted", "None" }
-                    } else {
-                        ul { class: "link-list queue-list",
-                            for s in mine.iter() {
-                                {
-                                    let sc = s.str_("code");
-                                    let s2 = sc.clone();
-                                    rsx! { li { key: "{sc}", button { class: "link", title: s.str_("formalName"), onclick: move |_| ctx.go(Route::Sub(s2.clone())), {s.str_("name")} } } }
-                                }
-                            }
-                        }
-                    }
-                }
-                div { class: "card",
-                    h3 { "Alerts" }
-                    if notes.read().is_empty() {
-                        p { class: "muted", "None" }
-                    } else {
-                        ul { class: "link-list",
-                            for n in notes.read().iter().take(8) {
-                                li { key: "{n.str_(\"id\")}", span { class: "nav-code", {n.str_("targetCode")} } {n.str_("title")} " " span { class: "muted small", {fmt_time(n.ostr("createdAt").as_deref())} } }
-                            }
+            if ctx.has("Med2a:chart.write") { crate::admin::SectionTodos { code: String::new() } }
+            div { class: "card",
+                h3 { "Alerts" }
+                if notes.read().is_empty() {
+                    p { class: "muted", "None" }
+                } else {
+                    ul { class: "link-list",
+                        for n in notes.read().iter().take(8) {
+                            li { key: "{n.str_(\"id\")}", span { class: "nav-code", {n.str_("targetCode")} } {n.str_("title")} " " span { class: "muted small", {fmt_time(n.ostr("createdAt").as_deref())} } }
                         }
                     }
                 }
@@ -269,39 +271,8 @@ pub fn SubdivisionView(code: String) -> Element {
                     }
                 }
             }
-            if code == "Med4a" && has("Med4a:lab.work") { crate::orders::LabWorklist {} }
-            if code == "Med4b" && has("Med4b:imaging.work") { crate::orders::ImagingWorklist {} }
-            if code == "Med3b" && (has("Med3b:theatre.schedule") || can_view_queue) { crate::theatre::TheatreList {} }
-            if code.starts_with("Med") && has("Med2a:chart.write") { crate::admin::SectionTodos { key: "todo-{code}", code: code.clone() } }
-            if code.starts_with("Med3") && can_view_queue {
-                crate::wards::WardView { key: "ward-{code}", code: code.clone() }
-            }
-            if code.starts_with("Med") && !code.starts_with("Med1") && !code.starts_with("Med3") && can_view_queue {
-                crate::placement::UnitPatients { key: "{code}", code: code.clone(), can_register: has("Med1a:episode.register") }
-            }
-            if code == "Adm4a" && has("Adm4a:item.read") { ItemsScreen { can_create: has("Adm4a:item.create") } }
-            if code == "Adm3d" && has("Adm3d:audit.read") { AuditScreen {} }
-            if code == "Adm3a" { BreakGlassScreen {} }
-            if code == "Med2a" && has("Med2a:radha.read") { crate::radha::RadhaRecords { can_import: has("Med2a:radha.import") } }
-            if code == "Adm3a" && has("Adm3a:user.manage") { crate::admin::UsersScreen {} }
-            if code == "Adm3a" { ChartLookup {} }
-            if code == "Adm3b" && has("Adm3b:fhir.export") { crate::admin::IntegrationsScreen {} }
-            if code == "Adm1a" && has("Adm1a:message.send") { crate::admin::RemindersScreen {} }
-            if code == "Adm1b" { crate::forms::QuickEntry {} }
-            if code == "Adm1c" { crate::admin::StaffScreen {} }
-            if code == "Adm2a" && has("Adm2a:bill.manage") { crate::billing::BillsScreen { payments: false } crate::billing::PriceList {} }
-            if code == "Adm2b" && has("Adm2b:payment.take") { crate::billing::BillsScreen { payments: true } }
-            if code == "Adm4b" && (has("Adm4c:stock.manage") || has("Adm4a:item.read")) { crate::stock::ReorderScreen {} }
-            if code == "Adm4c" && (has("Adm4c:stock.manage") || has("Adm4a:item.read") || has("Adm4d:dispense")) { crate::stock::StockScreen {} }
-            if code == "Adm4d" && has("Adm4d:dispense") { crate::orders::PharmacyQueue {} }
-            if code == "Adm4d" && has("Adm4c:stock.manage") { crate::stock::IssueForm {} }
-            if code == "Adm4d" && has("Adm4d:dispense") { crate::stock::ReactionsList {} }
-            if code == "Adm3c" && has("Adm3c:outbox.read") { OutboxScreen {} }
-            if code == "Med1a" && has("Med1a:board.view") { EdBoard { can_register: has("Med1a:episode.register"), unit: None } }
-            if code == "Med1b" && has("Med1a:board.view") { EdBoard { can_register: has("Med1a:episode.register"), unit: Some("Med1b".to_string()) } TraumaReference {} }
-            if code == "Med1c" && has("Med1a:board.view") { EdBoard { can_register: has("Med1a:episode.register"), unit: Some("Med1c".to_string()) } }
-            if code == "Med1d" && has("Med1a:board.view") { EdBoard { can_register: has("Med1a:episode.register"), unit: Some("Med1d".to_string()) } }
-            if code == "Med1d" { CodesHome { can_run: has("Med1d:code.run") } }
+            // Sections worked in the journey (all Medical, Front Office, Rosters, Finance billing and payments, IT,
+            // Stores) open on their step or area page instead (see journey::route_for_section).
             if code == "Edu3d" && has("Edu3d:content.read") { ContentRegistry { can_approve: has("Edu3d:content.approve") } }
             if !IMPLEMENTED.contains(&code.as_str()) && phase > 1 {
                 div { class: "card notice",
@@ -320,7 +291,7 @@ pub fn SubdivisionView(code: String) -> Element {
 
 // ---------------- Cross-ring tasks ----------------
 #[component]
-fn TaskQueue(code: String, can_work: bool) -> Element {
+pub fn TaskQueue(code: String, can_work: bool) -> Element {
     let ctx = use_context::<Ctx>();
     let mut tasks = use_signal(Vec::<Value>::new);
     let mut err = use_signal(|| None::<String>);
@@ -454,7 +425,7 @@ fn NewTaskForm(origins: Vec<String>, on_created: EventHandler<()>) -> Element {
 
 // ---------------- Adm4a item master ----------------
 #[component]
-fn ItemsScreen(can_create: bool) -> Element {
+pub fn ItemsScreen(can_create: bool) -> Element {
     let mut items = use_signal(Vec::<Value>::new);
     let mut f = use_signal(|| HashMap::from([("itemType".to_string(), "consumable".to_string())]));
     let mut key = use_signal(new_key);
@@ -517,7 +488,7 @@ fn ItemsScreen(can_create: bool) -> Element {
 
 // ---------------- Adm3d audit ----------------
 #[component]
-fn AuditScreen() -> Element {
+pub fn AuditScreen() -> Element {
     let mut events = use_signal(Vec::<Value>::new);
     let mut verify = use_signal(|| None::<Value>);
     let load = move || {
@@ -575,7 +546,7 @@ fn AuditScreen() -> Element {
 
 // ---------------- Adm3a break-glass ----------------
 #[component]
-fn BreakGlassScreen() -> Element {
+pub fn BreakGlassScreen() -> Element {
     let ctx = use_context::<Ctx>();
     let mut patient = use_signal(String::new);
     let mut reason = use_signal(String::new);
@@ -665,7 +636,7 @@ fn BreakGlassScreen() -> Element {
 }
 
 #[component]
-fn ChartLookup() -> Element {
+pub fn ChartLookup() -> Element {
     let ctx = use_context::<Ctx>();
     let mut pref = use_signal(String::new);
     let mut out = use_signal(|| None::<String>);
@@ -690,7 +661,7 @@ fn ChartLookup() -> Element {
 
 // ---------------- Adm3c outbox ----------------
 #[component]
-fn OutboxScreen() -> Element {
+pub fn OutboxScreen() -> Element {
     let mut data = use_signal(|| None::<Value>);
     let load = move || {
         spawn(async move {
@@ -734,11 +705,11 @@ fn OutboxScreen() -> Element {
 fn Tour() -> Element {
     let mut step = use_signal(|| if crate::platform::store_read("tour_done").is_some() { None } else { Some(0usize) });
     const STEPS: &[(&str, &str)] = &[
-        ("Arrival", "Press + Arrival once when a patient comes in: name, section and complaint. The visit, queue token, ED episode and fees follow automatically."),
-        ("Find patient", "The search box at the top finds by name (even spelt differently), UHID, ABHA or phone. A mistyped UHID is caught by its check digit."),
-        ("Patient page", "Tabs hold the chart (vitals, notes, allergies, problems), orders, forms, files and bills. Alerts show on the banner."),
-        ("Departments", "Each department on the left is one page; its sections are tabs — lab, radiology, pharmacy, theatre, billing and stores each have their work list there."),
-        ("Reports", "Reports shows the hospital's figures and finds groups of patients; Integrations exports FHIR bundles and monthly DHIS2 figures."),
+        ("Journey", "The menu follows the patient: 1 Arrive, 2 Emergency, 3 Queue and consult, 4 Tests, 5 Pharmacy, 6 Ward and theatre, 7 Billing, 8 Discharge. You see the steps your role works in."),
+        ("Arrive", "Press + Arrival once when a patient comes in: name, section and complaint. The visit, queue token, ED episode and fees follow automatically."),
+        ("Patient page", "The step bar shows where the patient is, what is waiting (tests, medicines, bill) and the next action. Tabs hold the chart, orders, forms, files and bills."),
+        ("Find patient", "Search by name (even spelt differently), UHID, ABHA or phone; a mistyped UHID is caught by its check digit. Find patient also lists everyone in hospital now."),
+        ("Hospital", "Stores, staff, IT, reports and forms run beside the visits. Departments shows the whole hospital as four rings, including Maintenance and Education."),
     ];
     let Some(i) = step() else { return rsx! {} };
     let (title, text) = STEPS[i.min(STEPS.len() - 1)];

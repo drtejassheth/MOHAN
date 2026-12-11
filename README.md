@@ -17,6 +17,13 @@ Administration, Education) × 4 divisions × 4 subdivisions (a–d).
 | `crates/mohan-desktop` | Desktop client (Dioxus): sign-in, command centre, ring navigation, ED board, episode workspace, burns, code runner |
 | `docs/` | Phase 0 blueprint, phase reports, traceability matrix |
 
+## How the app is arranged
+
+The side menu follows the patient's visit: **1 Arrive → 2 Emergency → 3 Queue and consult → 4 Tests →
+5 Pharmacy → 6 Ward and theatre → 7 Billing → 8 Discharge**, then the hospital's support areas (Stores, Staff,
+IT, Reports, Forms) and the four-ring **Departments** catalogue. Each role opens on its own step, and every
+patient page shows where the patient is and what is waiting. Details: [docs/11-journey-menu.md](docs/11-journey-menu.md).
+
 ## Registering a patient
 
 Press **+ New arrival** (top bar). Enter who the patient is, why they came and the first observations — once.

@@ -332,7 +332,7 @@ async fn active_visits(State(st): St, Extension(ctx): Cx) -> ApiResult<Response>
         .db
         .rows(
             &format!(
-                r#"SELECT v.id AS "visitId", v.unit_code AS "unitCode", v.reason, v.arrived_at AS "arrivedAt", v.unit_since AS "unitSince",
+                r#"SELECT v.id AS "visitId", v.version AS "visitVersion", v.unit_code AS "unitCode", v.reason, v.arrived_at AS "arrivedAt", v.unit_since AS "unitSince",
                           v.ed_episode_id AS "edEpisodeId", e.triage_category AS "triageCategory", {LIST_COLS}
                      FROM patient_visit v JOIN patient p ON p.id = v.patient_id LEFT JOIN ed_episode e ON e.id = v.ed_episode_id
                     WHERE v.facility_id = $1 AND v.status = 'active'

@@ -215,10 +215,7 @@ pub fn ArrivalForm() -> Element {
     let sug_cls = format!("suggest suggest-{}", sug.clone().unwrap_or_else(|| "none".into()).to_lowercase());
     rsx! {
         section { class: "arrival",
-            button { class: "link small", onclick: move |_| ctx.go(Route::Sub("Med1a".into())), "← Board" }
-            div { class: "arrival-head",
-                h1 { "New Arrival " Info { text: "Enter what you know once. Registration, triage, placement, alerts and follow-up tasks happen together when you press Register. Registration, triage and stabilisation never wait for payment or insurance.".to_string() } }
-            }
+            p { class: "small muted", "Enter what you know once " Info { text: "Registration, triage, placement, alerts and follow-up tasks happen together when you press Register. Registration, triage and stabilisation never wait for payment or insurance.".to_string() } }
             div { class: "arrival-grid",
                 div {
                     if let Some(p) = returning.clone() {

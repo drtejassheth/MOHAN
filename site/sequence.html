@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MOHAN process sequence</title>
+<meta name="claude:search" content="A process map of the MOHAN hospital app: the patient's visit drawn as an eight-step sequence tree from arrival to discharge, with the branches for emergency, tests, medicines and admission. Each step shows who does it, where it sits in the app today and what happens automatically, beside a before-and-after picture of the menu and three options to choose between. Dark flowchart and decision page in the app's own colours.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a decision page for the app's owner, clear and exact
+   IDEA a hospital's patient-flow chart pinned on the ward wall: one trunk from arrival to discharge, forks at the real decisions
+   PICTURE the sequence tree itself, full width, each step a station on a numbered trunk with its branches; then the menu zig-zag before vs the straight line after
+   COLOUR MOHAN night #050912 with cyan; ring colours mark where each step lives today (Medical rose, Administration blue, outside rings grey)
+   TYPE Sora for headings, Inter for text
+   LAYOUT title and finding across the top, tree beneath at full width; before/after side by side; options in three columns; phone stacks all */
+:root{color-scheme:light dark;--bg:light-dark(#eef2f8,#050912);--bg2:light-dark(#ffffff,#0b1222);--bg3:light-dark(#f6f8fc,#0f1830);--line:light-dark(#d3dbe8,#1d2944);--ink:light-dark(#0c1424,#e6ecf7);--mute:light-dark(#4b5870,#97a3ba);--acc:light-dark(#0786a3,#22d3ee);--acc-ink:light-dark(#fff,#031219);--med:light-dark(#e11d48,#fb7185);--adm:light-dark(#2563eb,#60a5fa);--out:light-dark(#64748b,#94a3b8);--mnt:light-dark(#0d9488,#2dd4bf);--edu:light-dark(#7c3aed,#c084fc);--warn:light-dark(#b45309,#fbbf24)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;letter-spacing:-.02em;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.6vw,50px)}
+h2{font-size:clamp(24px,3vw,34px);margin-bottom:10px}
+h3{font-size:18px}
+p{margin:0 0 10px}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.tint{background:var(--bg2);border-block:1px solid var(--line)}
+.lead{color:var(--mute);max-width:72ch;font-size:17px}
+.small{font-size:14px;color:var(--mute)}
+.top{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:24px;align-items:end}
+.find{font-size:clamp(18px,2vw,22px);margin-top:14px;max-width:46ch}
+.find b{color:var(--acc)}
+.key{display:flex;flex-wrap:wrap;gap:8px 16px;font-size:14px;color:var(--mute)}
+.key span{display:inline-flex;gap:7px;align-items:center}
+.sw{width:12px;height:12px;border-radius:3px;background:var(--c)}
+.scroll{display:flex;gap:6px;overflow-x:auto;margin-top:18px;padding-bottom:4px}
+.scroll a{flex:none;color:var(--ink);text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-size:14px;background:var(--bg2)}
+.scroll a:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.tree{position:relative;margin-top:26px;display:grid;gap:0}
+.st{position:relative;display:grid;grid-template-columns:56px minmax(0,1fr);gap:16px;padding-bottom:18px}
+.st::before{content:"";position:absolute;left:27px;top:0;bottom:0;width:3px;background:var(--line)}
+.st:last-child::before{bottom:calc(100% - 28px)}
+.num{position:relative;z-index:1;width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font:700 20px Sora,sans-serif;background:var(--bg);border:3px solid var(--acc);color:var(--ink)}
+.st.br .num{width:40px;height:40px;margin-left:8px;font-size:15px;border-color:var(--med)}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:16px 18px}
+.head{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;margin-bottom:8px}
+.who{font-size:14px;color:var(--mute)}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 10px;padding:0;list-style:none}
+.flow li{background:var(--bg3);border:1px solid var(--line);border-radius:10px;padding:5px 10px;font-size:14px;font-weight:500}
+.flow li+li::before{content:"→";margin:0 6px 0 -2px;color:var(--mute);font-weight:400}
+.flow li{display:flex;align-items:center}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.lbl{font-size:13px;font-weight:600;color:var(--mute);margin-bottom:4px}
+.now{display:flex;flex-direction:column;gap:5px}
+.path{display:inline-flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:14px;padding:4px 9px;border-radius:8px;border-left:4px solid var(--c);background:color-mix(in srgb,var(--c) 10%,transparent);width:fit-content;max-width:100%}
+.auto{margin:0;padding-left:18px;font-size:14px;color:var(--mute)}
+.auto li{margin:2px 0}
+.fork{position:relative;display:grid;grid-template-columns:56px minmax(0,1fr);gap:16px;padding-bottom:18px}
+.fork::before{content:"";position:absolute;left:27px;top:0;bottom:0;width:3px;background:var(--line)}
+.dia{position:relative;z-index:1;width:30px;height:30px;margin:6px 0 0 13px;transform:rotate(45deg);background:var(--bg);border:3px solid var(--warn)}
+.q{font:600 16px Sora,sans-serif;margin:8px 0 8px}
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{display:inline-flex;gap:8px;align-items:center;border:1px dashed var(--warn);border-radius:10px;padding:6px 12px;font-size:14px}
+.opt b{font-family:Sora,sans-serif}
+.loop{font-size:14px;color:var(--warn);margin-top:8px}
+.vs{display:grid;grid-template-columns:minmax(0,1fr);gap:28px;margin-top:20px}
+figure{margin:0}
+.fig{position:relative;height:260px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+figcaption{font-size:14px;color:var(--mute);margin-top:8px}
+svg text{paint-order:stroke;stroke:var(--bg2);stroke-width:4px;font-family:Inter,sans-serif}
+.issues{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+.issue{border:1px solid var(--line);border-left:4px solid var(--warn);border-radius:12px;padding:12px 14px;background:var(--bg2)}
+.issue b{display:block;font-family:Sora,sans-serif;font-size:15px;margin-bottom:2px}
+.issue span{font-size:14px;color:var(--mute)}
+.choice{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:18px}
+.ch{border:1px solid var(--line);border-radius:16px;padding:18px;background:var(--bg2);display:flex;flex-direction:column;gap:8px}
+.ch.rec{border:2px solid var(--acc)}
+.badge{display:inline-block;font-size:13px;font-weight:600;padding:3px 9px;border-radius:999px;background:var(--acc);color:var(--acc-ink);width:fit-content}
+.ch ul{margin:0;padding-left:18px;font-size:15px}
+.ch li{margin:3px 0}
+.menu{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:20px;margin-top:18px;align-items:start}
+.side{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:14px}
+.side .grp{font-size:13px;font-weight:600;color:var(--mute);margin:12px 8px 4px}
+.side .grp:first-child{margin-top:2px}
+.side div.it{display:flex;gap:10px;align-items:center;padding:7px 8px;border-radius:9px;font-size:15px}
+.side div.it.on{background:color-mix(in srgb,var(--acc) 16%,transparent);box-shadow:inset 3px 0 0 var(--acc)}
+.side i{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:700 12px Sora,sans-serif;background:var(--bg3);border:1px solid var(--line);flex:none}
+.stepbar{display:flex;gap:4px;overflow-x:auto;margin:10px 0 12px}
+.stepbar span{flex:none;font-size:13px;padding:6px 10px;border-radius:8px;background:var(--bg3);border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.stepbar span.done{color:var(--ink)}
+.stepbar span.here{background:var(--acc);color:var(--acc-ink);border-color:var(--acc);font-weight:600}
+.mock{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:16px}
+.nextbtn{display:inline-flex;min-height:44px;align-items:center;padding:0 16px;border-radius:12px;background:var(--acc);color:var(--acc-ink);font-weight:600}
+.lanes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:16px}
+.lane{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--bg2);border-top:4px solid var(--c)}
+.lane b{font-family:Sora,sans-serif}
+.lane span{display:block;font-size:14px;color:var(--mute)}
+@media(max-width:900px){.top,.menu{grid-template-columns:minmax(0,1fr)}.choice,.lanes{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.cols,.issues,.choice,.lanes{grid-template-columns:minmax(0,1fr)}.st,.fork{grid-template-columns:40px minmax(0,1fr);gap:10px}.st::before,.fork::before{left:19px}.num{width:40px;height:40px;font-size:16px}.st.br .num{width:32px;height:32px;margin-left:4px}.dia{margin-left:7px;width:26px;height:26px}.card{padding:14px}}
+</style>
+</head>
+<body>
+<header class="band">
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>MOHAN process sequence</h1>
+        <p class="find">A patient's visit runs in <b>8 steps</b>, but today the app files them by department: one ordinary visit makes you change place in the menu <b id="jumps">8 times</b>.</p>
+      </div>
+      <div>
+        <p class="small">Where each step lives in the app today:</p>
+        <div class="key">
+          <span style="--c:var(--med)"><i class="sw"></i>Medical ring</span>
+          <span style="--c:var(--adm)"><i class="sw"></i>Administration ring</span>
+          <span style="--c:var(--out)"><i class="sw"></i>Outside the rings (top bar, patient page, side menu)</span>
+        </div>
+      </div>
+    </div>
+    <nav class="scroll" aria-label="Sections">
+      <a href="#tree">Sequence tree</a><a href="#before-after">Before and after</a><a href="#confusions">What confuses</a><a href="#proposed-menu">Proposed menu</a><a href="#options">Decide</a><a href="#support">Support work</a>
+    </nav>
+    <div class="tree" id="tree" aria-label="Patient journey sequence tree"></div>
+  </div>
+</header>
+
+<section class="band tint" id="before-after">
+  <div class="wrap">
+    <h2>Same visit, two menus</h2>
+    <p class="lead">Each dot is one step of the visit above. Today the steps sit in different rings and departments, so staff hunt across the menu; arranged as a journey, the menu follows the patient.</p>
+    <div class="vs">
+      <figure><div class="fig"><svg id="before" role="img" aria-label="Today: the visit zig-zags between the top bar, the Medical ring, the patient page and the Administration ring"></svg></div><figcaption>Today: each line that changes row is a move to another part of the menu. Order of the visit: 1 Arrive · 2 Queue · 3 Consult · 4 Lab · 5 Pharmacy · 6 Ward · 7 Bill · 8 Discharge · 9 Reminder.</figcaption></figure>
+      <figure><div class="fig"><svg id="after" role="img" aria-label="Proposed: the eight steps sit in order on one Journey menu, with hospital support work in its own group"></svg></div><figcaption>Proposed: the eight steps in order in one menu group; stores, staff, IT and reports in a second group.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="confusions">
+  <div class="wrap">
+    <h2>What makes it feel random today</h2>
+    <p class="lead">Found by walking the screens as they are now (commit 39f9bc6).</p>
+    <div class="issues" id="issues"></div>
+  </div>
+</section>
+
+<section class="band tint" id="proposed-menu">
+  <div class="wrap">
+    <h2>If you choose the journey: the menu and the patient page</h2>
+    <p class="lead">Nothing is removed. The same screens are reached in visit order, the patient page always shows where the patient is and the next action, and the rings stay available as a department catalogue.</p>
+    <div class="menu">
+      <div class="side" aria-label="Proposed side menu" id="side"></div>
+      <div class="mock">
+        <h3>Patient page: step bar</h3>
+        <p class="small">Sample patient: in step 4, waiting for a blood count.</p>
+        <div class="stepbar" id="stepbar"></div>
+        <div class="cols">
+          <div><div class="lbl">Now</div><p>Complete blood count ordered 10:20 · sample collected 10:31 · results due.</p></div>
+          <div><div class="lbl">Next step</div><p>When results arrive the doctor reviews them in step 3, then step 5 (pharmacy) or step 7 (bill).</p></div>
+        </div>
+        <span class="nextbtn">Next: Medicines ▸</span>
+        <h3 style="margin-top:20px">Home becomes My work</h3>
+        <p class="small">Each role opens on its own step: front office on Arrive, lab on Tests, pharmacist on Pharmacy, cashier on Billing, doctor on Consult with their to-dos.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band" id="options">
+  <div class="wrap">
+    <h2>Decide</h2>
+    <p class="lead">All three keep every feature, permission and test. They differ only in how the screens are arranged.</p>
+    <div class="choice">
+      <div class="ch rec">
+        <span class="badge">Recommended</span>
+        <h3>A · Journey-first menu</h3>
+        <ul>
+          <li>Side menu: My work, Find patient, then steps 1–8, then Hospital (stores, staff, IT, reports, forms)</li>
+          <li>Step bar and Next button on every patient page</li>
+          <li>Lab, Radiology and Pharmacy pages show only their work list</li>
+          <li>One Discharge, one place for forms</li>
+          <li>Rings kept as a Departments catalogue</li>
+        </ul>
+        <p class="small">Change: screens and menu only. Server, data and permissions unchanged.</p>
+      </div>
+      <div class="ch">
+        <h3>B · Rings, put in order</h3>
+        <ul>
+          <li>Keep the ring menu</li>
+          <li>Add the step bar and Next button to the patient page</li>
+          <li>Hide empty "Coming soon" and Tasks cards</li>
+          <li>Pharmacy, billing and reminders stay under Administration</li>
+        </ul>
+        <p class="small">Smaller change. The jumps between rings remain, softened by the Next button.</p>
+      </div>
+      <div class="ch">
+        <h3>C · Keep as it is</h3>
+        <ul>
+          <li>No change to screens</li>
+          <li>Staff learn where each step is filed</li>
+          <li>Use this page as the training map</li>
+        </ul>
+        <p class="small">No work now; the confusions listed above stay.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band tint" id="support">
+  <div class="wrap">
+    <h2>Work that runs beside the visit</h2>
+    <p class="lead">Not part of any one patient's sequence; in option A these form the Hospital group of the menu.</p>
+    <div class="lanes" id="lanes"></div>
+    <p class="small" style="margin-top:18px">MOHAN development build · synthetic data · not for patient care.</p>
+  </div>
+</section>
+
+<script>
+{
+const C={M:'--med',A:'--adm',O:'--out'};
+const P=(c,t)=>`<span class="path" style="--c:var(${C[c]})">${t}</span>`;
+const STEPS=[
+ {n:'1',t:'Arrive',who:'Front office',flow:['Find patient','Returning or new','Choose department and section','Register'],
+  now:[P('O','Top bar › + Arrival'),P('M','also “+ Arrival” on every section queue')],
+  auto:['UHID with check digit; sound-alike match offered','Visit, queue token, section fee on the bill','Emergency: ED episode; injury: medico-legal task']},
+ {fork:'Emergency?',opts:[['2E','Yes','emergency care'],['2Q','No','wait in the section queue']]},
+ {n:'2E',br:1,t:'Emergency care',who:'ED nurse and doctor',flow:['Triage','ED board','ABCDE / Trauma / Burns / Code','Disposition'],
+  now:[P('M','Medical › Emergency › ED Board · Trauma · Burns · Cardiac Arrest'),P('O','Episode page tabs')],
+  auto:['Board sorted by triage colour','Massive transfusion request to Blood Bank','Leaving the ED: bay-cleaning task'],
+  loop:'Disposition: Admit → 6 · Theatre → 6 · Send to a section → 3 · Discharge → 7'},
+ {n:'2Q',br:1,t:'Queue',who:'Section staff',flow:['Waiting','Call to room','With doctor'],
+  now:[P('M','Medical › Outpatients › OPD (and every non-emergency section)'),P('M','Screen button: waiting-room display')],
+  auto:['Ordered by priority, then arrival','Waiting time and today\'s figures']},
+ {n:'3',t:'Consult',who:'Doctor and nurse',flow:['Vitals','Note and diagnoses','Orders','Forms'],
+  now:[P('O','Patient page › Chart · Orders · Forms tabs'),P('O','reached from top-bar search or a queue row')],
+  auto:['Critical vitals: urgent to-do for the section','Diagnoses added to the problem list','Medicines checked against allergies; quantity worked out','Test and scan prices billed']},
+ {fork:'What was ordered?',opts:[['4','Tests','lab or imaging'],['5','Medicines','pharmacy'],['6','Admission','ward or theatre'],['7','Nothing more','to billing']]},
+ {n:'4',t:'Tests',who:'Lab technician, radiographer',flow:['Lab: collect + label','Enter results','Imaging: book slot','Report'],
+  now:[P('M','Medical › Diagnostics › Laboratory · Radiology'),P('M','work list shown above a second, separate patient queue')],
+  auto:['Sample number and printed label','Results flagged against reference ranges','Critical result: urgent to-do back to the ordering section'],
+  loop:'Results return to step 3 for the doctor to review'},
+ {n:'5',t:'Medicines',who:'Pharmacist',flow:['Prescription queue','Dispense all or part'],
+  now:[P('A','Administration › Stores › Stock Issue')],
+  auto:['Earliest-expiring batch used first','Stock reduced; each unit billed']},
+ {n:'6',t:'Ward and theatre',who:'Ward nurse, surgeon',flow:['Admission request','Choose bed','Notes and to-dos','Theatre: book','Pre-op','Operate','Operation note'],
+  now:[P('M','Medical › Inpatients › Wards'),P('M','Medical › Inpatients › Operation Theatre')],
+  auto:['Admitting moves the patient out of the ED','Ward gets a pre-op checklist to-do','Finishing writes the note and bills theatre charges']},
+ {n:'7',t:'Bill and pay',who:'Cashier',flow:['Review bill','Discount or payer','Payment','Receipt','Make final'],
+  now:[P('A','Administration › Finance › Billing · Payments'),P('O','Patient page › Bills tab')],
+  auto:['Every charge from steps 1–6 already on the bill','Receipt number; the day\'s collection by mode']},
+ {n:'8',t:'Discharge and follow-up',who:'Doctor, front office, records',flow:['Discharge','Book follow-up','Send reminder','Records'],
+  now:[P('M','Discharge button: queue row, ward bed, or ED Disposition'),P('O','Side menu › Appointments'),P('A','Administration › People › Front Office (reminders) · Medical Records'),P('A','Administration › IT › Integrations (FHIR)')],
+  auto:['Bed freed; appointment marked completed','Reminder queued for the day before the follow-up']}
+];
+const tree=document.getElementById('tree');
+tree.innerHTML=STEPS.map(s=>{
+ if(s.fork)return `<div class="fork"><div class="dia" aria-hidden="true"></div><div><div class="q">${s.fork}</div><div class="opts">${s.opts.map(o=>`<span class="opt"><b>${o[1]}</b> → step ${o[0]} · ${o[2]}</span>`).join('')}</div></div></div>`;
+ return `<div class="st${s.br?' br':''}" id="step-${s.n.toLowerCase()}"><div class="num">${s.n}</div><div class="card">
+  <div class="head"><h3>${s.t}</h3><span class="who">${s.who}</span></div>
+  <ol class="flow">${s.flow.map(f=>`<li>${f}</li>`).join('')}</ol>
+  <div class="cols"><div><div class="lbl">Where it is today</div><div class="now">${s.now.join('')}</div></div>
+  <div><div class="lbl">Happens automatically</div><ul class="auto">${s.auto.map(a=>`<li>${a}</li>`).join('')}</ul></div></div>
+  ${s.loop?`<div class="loop">↺ ${s.loop}</div>`:''}</div></div>`;
+}).join('');
+
+/* Before/after: the visit's places in today's menu, in order. */
+const ROWS=[['Top bar & patient page','--out'],['Medical ring','--med'],['Administration ring','--adm']];
+const VISIT=[['Arrive',0],['Queue',1],['Consult',0],['Lab',1],['Pharmacy',2],['Ward',1],['Bill',2],['Discharge',1],['Reminder',2]];
+let jumps=0;for(let i=1;i<VISIT.length;i++)if(VISIT[i][1]!==VISIT[i-1][1])jumps++;
+document.getElementById('jumps').textContent=jumps+' times';
+const col=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim()||'#888';
+function drawBefore(s){
+ const W=s.clientWidth,H=s.clientHeight,L=W<520?8:178,R=W<520?16:44,T=26,B=40;
+ const x=i=>L+(W-L-R)*i/(VISIT.length-1),y=r=>T+(H-T-B)*r/(ROWS.length-1);
+ let h='';
+ ROWS.forEach((r,i)=>{h+=`<line x1="${L}" x2="${W-R}" y1="${y(i)}" y2="${y(i)}" stroke="${col(r[1])}" stroke-opacity=".35" stroke-width="10" stroke-linecap="round"/>`;
+  h+=W>=520?`<text x="${L-14}" y="${y(i)+5}" text-anchor="end" font-size="13" fill="currentColor">${r[0]}</text>`:`<text x="${L}" y="${y(i)-14}" font-size="12" fill="currentColor" opacity=".8">${r[0]}</text>`;});
+ h+=`<polyline fill="none" stroke="currentColor" stroke-width="2.5" points="${VISIT.map((v,i)=>x(i)+','+y(v[1])).join(' ')}"/>`;
+ VISIT.forEach((v,i)=>{h+=`<circle cx="${x(i)}" cy="${y(v[1])}" r="8" fill="${col(ROWS[v[1]][1])}" stroke="currentColor" stroke-width="2"/>`;
+  const lab=W<640?String(i+1):v[0];h+=`<text x="${x(i)}" y="${y(v[1])+26}" text-anchor="middle" font-size="12" fill="currentColor">${lab}</text>`;});
+ s.style.color=col('--ink');s.innerHTML=h;
+}
+function drawAfter(s){
+ const W=s.clientWidth,H=s.clientHeight,L=W<520?8:178,R=W<520?16:44;
+ const steps=['Arrive','Emergency','Consult','Tests','Pharmacy','Ward','Bill','Discharge'];
+ const x=i=>L+(W-L-R)*i/(steps.length-1),y1=H*.34,y2=H*.78;
+ let h=`<line x1="${L}" x2="${W-R}" y1="${y1}" y2="${y1}" stroke="${col('--acc')}" stroke-opacity=".4" stroke-width="10" stroke-linecap="round"/>`;
+ if(W>=520){h+=`<text x="${L-14}" y="${y1+5}" text-anchor="end" font-size="13" fill="currentColor">Journey menu</text><text x="${L-14}" y="${y2+5}" text-anchor="end" font-size="13" fill="currentColor">Hospital menu</text>`;}
+ h+=`<line x1="${x(0)}" x2="${x(steps.length-1)}" y1="${y1}" y2="${y1}" stroke="currentColor" stroke-width="2.5"/>`;
+ steps.forEach((t,i)=>{h+=`<circle cx="${x(i)}" cy="${y1}" r="8" fill="${col('--acc')}" stroke="currentColor" stroke-width="2"/><text x="${x(i)}" y="${y1-16}" text-anchor="middle" font-size="12" fill="currentColor">${W<640?i+1:t}</text>`;});
+ const sup=['Stores','Staff','IT','Reports','Forms'];
+ const xs=i=>L+(W-L-R)*(i+.5)/sup.length;
+ sup.forEach((t,i)=>{h+=`<rect x="${xs(i)-((W-L-R)/sup.length/2-6)}" y="${y2-16}" width="${(W-L-R)/sup.length-12}" height="32" rx="8" fill="none" stroke="currentColor" stroke-opacity=".5"/><text x="${xs(i)}" y="${y2+5}" text-anchor="middle" font-size="12" fill="currentColor">${t}</text>`;});
+ s.style.color=col('--ink');s.innerHTML=h;
+}
+const bs=document.getElementById('before'),as=document.getElementById('after');
+const ro=new ResizeObserver(()=>{drawBefore(bs);drawAfter(as)});ro.observe(bs);ro.observe(as);
+const mq=matchMedia('(prefers-color-scheme: dark)');mq.addEventListener?.('change',()=>{drawBefore(bs);drawAfter(as)});
+
+const ISSUES=[
+ ['Pharmacy is filed under Administration','Medicines are dispensed in Administration › Stores › Stock Issue, far from the doctor who prescribed them.'],
+ ['Money and messages sit in another ring','Billing and payments are in Administration › Finance; appointment reminders in Administration › People › Front Office.'],
+ ['Two lists on the Laboratory tab','The lab work list is followed by a second queue of patients “placed in” the Laboratory section.'],
+ ['Discharge in three places','A queue row, a ward bed and the ED Disposition tab each discharge, with different rules.'],
+ ['Forms in three places','The Forms page, the patient\'s Forms tab and People › Medical Records (quick entry).'],
+ ['Every section ends with the same cards','A generic Tasks card on each section, and “Coming soon” on the 34 sections not built yet.'],
+ ['Home shows the hospital, not my work','Ring cards, queue links and alerts, instead of the work waiting for the signed-in role.'],
+ ['No “what next” on the patient','The patient page shows where the patient is, but not which step comes next or a button to do it.']
+];
+document.getElementById('issues').innerHTML=ISSUES.map(i=>`<div class="issue"><b>${i[0]}</b><span>${i[1]}</span></div>`).join('');
+
+const SIDE=[['My work','grp'],['My work','it','⌂'],['Find patient','it','⌕'],['Journey','grp'],['Arrive','it','1'],['Emergency','it','2'],['Queue and consult','it','3'],['Tests','it','4',1],['Pharmacy','it','5'],['Ward and theatre','it','6'],['Billing','it','7'],['Discharge and follow-up','it','8'],['Hospital','grp'],['Stores','it','·'],['Staff and roster','it','·'],['IT and audit','it','·'],['Reports','it','·'],['Forms','it','·'],['Departments (rings)','it','·']];
+document.getElementById('side').innerHTML=SIDE.map(s=>s[1]==='grp'?`<div class="grp">${s[0]}</div>`:`<div class="it${s[3]?' on':''}"><i>${s[2]}</i>${s[0]}</div>`).join('');
+const BAR=['1 Arrive','3 Consult','4 Tests','5 Medicines','7 Bill','8 Discharge'];
+document.getElementById('stepbar').innerHTML=BAR.map((b,i)=>`<span class="${i<2?'done':i===2?'here':''}">${i<2?'✓ ':''}${b}</span>`).join('');
+
+const LANES=[['--adm','Stores','Receive stock, count, reorder list — Administration › Stores'],['--adm','Staff','Credentials and duty roster — Administration › People › Rosters'],['--adm','IT and audit','Users and roles, break-glass review, audit trail, FHIR and DHIS2 — Administration › IT'],['--out','Reports','Hospital figures and find-patients lists — side menu'],['--edu','Forms and protocols','Design forms; approve clinical protocols — side menu and Education › Research'],['--mnt','Maintenance','Bay cleaning after ED departure arrives as a task; other sections not built yet']];
+document.getElementById('lanes').innerHTML=LANES.map(l=>`<div class="lane" style="--c:var(${l[0]})"><b>${l[1]}</b><span>${l[2]}</span></div>`).join('');
+}
+</script>
+</body>
+</html>

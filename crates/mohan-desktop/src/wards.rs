@@ -145,9 +145,8 @@ fn AdmitRow(r: Value, free: Vec<Value>, can_work: bool, ondone: EventHandler<()>
 fn BedActions(visit_id: String, version: i64, unit: String, free: Vec<Value>, ondone: EventHandler<()>) -> Element {
     let mut bed = use_signal(String::new);
     let mut note = use_signal(|| None::<String>);
-    let mut discharge = use_signal(|| None::<String>);
     let act = use_act();
-    let (v1, v2, v3) = (visit_id.clone(), visit_id.clone(), visit_id.clone());
+    let (v1, v2) = (visit_id.clone(), visit_id.clone());
     rsx! {
         div { class: "bed-actions",
             if !free.is_empty() {
@@ -162,23 +161,16 @@ fn BedActions(visit_id: String, version: i64, unit: String, free: Vec<Value>, on
                     for b in free.iter() { option { key: "{b.str_(\"id\")}", value: b.str_("id"), {b.str_("label")} } }
                 }
             }
-            match (note(), discharge()) {
-                (Some(text), _) => rsx! { span { class: "send-to-form",
+            match note() {
+                Some(text) => rsx! { span { class: "send-to-form",
                     input { class: "send-reason", value: "{text}", placeholder: "Note", oninput: move |e| note.set(Some(e.value())) }
                     button { class: "btn btn-sm btn-primary", disabled: text.trim().chars().count() < 2, onclick: move |_| { let vid = v2.clone(); spawn(async move {
                         if act.run(Some("Noted"), api::post(&format!("/v1/visits/{vid}/notes"), json!({ "text": note().unwrap_or_default() }))).await.is_some() { note.set(None); ondone.call(()); }
                     }); }, "Save" }
                     button { class: "btn btn-sm", onclick: move |_| note.set(None), "✕" } } },
-                (None, Some(reason)) => rsx! { span { class: "send-to-form",
-                    input { class: "send-reason", value: "{reason}", oninput: move |e| discharge.set(Some(e.value())) }
-                    button { class: "btn btn-sm btn-primary", onclick: move |_| { let vid = v3.clone(); spawn(async move {
-                        if act.run(Some("Discharged"), api::post(&format!("/v1/visits/{vid}/close"), json!({ "expectedVersion": version, "reason": discharge().unwrap_or_default() }))).await.is_some() { discharge.set(None); ondone.call(()); }
-                    }); }, "Confirm" }
-                    button { class: "btn btn-sm", onclick: move |_| discharge.set(None), "✕" } } },
-                _ => rsx! {
+                None => rsx! {
                     button { class: "btn btn-sm", onclick: move |_| note.set(Some(String::new())), "Note" }
                     SendTo { visit_id: visit_id.clone(), version, current: unit.clone(), ondone: move |_| ondone.call(()) }
-                    button { class: "btn btn-sm", onclick: move |_| discharge.set(Some("Discharged".into())), "Discharge" }
                 },
             }
             ActStatus { act }

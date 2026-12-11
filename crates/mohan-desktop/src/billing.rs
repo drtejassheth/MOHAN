@@ -10,6 +10,11 @@ use serde_json::{Value, json};
 /// The bill opened from a list or the patient page.
 static OPEN_BILL: GlobalSignal<Option<String>> = Signal::global(|| None);
 
+/// Show this bill when the Billing page opens (used by the patient page's Next button).
+pub fn open_bill(id: String) {
+    *OPEN_BILL.write() = Some(id);
+}
+
 #[component]
 pub fn PatientBills(id: String) -> Element {
     let id_sig = use_signal(|| id.clone());

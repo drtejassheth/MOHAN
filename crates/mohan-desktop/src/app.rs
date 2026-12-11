@@ -19,12 +19,16 @@ pub enum Route {
     Patient(String),
     Visits,
     Screen(String),
-    Appointments,
     BedSetup,
     Lists,
     List(String),
     Forms,
     Reports,
+    /// A step of the patient's visit, with the tab to open.
+    Step(crate::journey::Step, String),
+    /// A hospital support area, with the tab to open.
+    Area(crate::journey::Area, String),
+    Departments,
 }
 
 /// Shared application state, provided at the root.
@@ -40,7 +44,15 @@ impl Ctx {
     pub fn has(&self, p: &str) -> bool {
         self.me.read().as_ref().is_some_and(|m| m.arr("permissions").iter().any(|x| x.as_str() == Some(p)))
     }
+    /// Go to a screen. Older addresses are sent to where that work now lives: department sections worked
+    /// in the journey open their step or area, the arrival form opens step 1.
     pub fn go(&self, r: Route) {
+        use crate::journey::{Step, route_for_section};
+        let r = match r {
+            Route::Arrival => Route::Step(Step::Arrive, "new".into()),
+            Route::Sub(c) => route_for_section(&c).unwrap_or(Route::Sub(c)),
+            other => other,
+        };
         let mut route = self.route;
         route.set(r);
     }
@@ -439,9 +451,21 @@ fn Shell() -> Element {
     let active_ring: Option<String> = match &route {
         Route::Ring(c) => Some(c.clone()),
         Route::Sub(c) => Some(c[..3].to_string()),
-        Route::Home | Route::Visits | Route::Appointments | Route::Lists | Route::List(_) | Route::Forms | Route::Reports => None,
-        _ => Some("Med".into()),
+        _ => None,
     };
+    // Each role opens on its own step when someone signs in (or switches user).
+    let mut opened_for = use_signal(String::new);
+    use_effect(move || {
+        let uid = ctx.me.read().as_ref().map(|m| m["user"].str_("id")).unwrap_or_default();
+        if !uid.is_empty() && *opened_for.peek() != uid {
+            opened_for.set(uid);
+            if *ctx.route.peek() == Route::Home {
+                if let Some(r) = crate::journey::opening_route(&ctx) {
+                    ctx.go(r);
+                }
+            }
+        }
+    });
     let display = me["user"].str_("displayName");
     let roles: Vec<String> = me.arr("roles").iter().filter_map(|r| r.as_str().map(String::from)).collect();
     let role_text = if roles.is_empty() { "no role".to_string() } else { roles.iter().map(|r| human(r)).collect::<Vec<_>>().join(", ") };
@@ -492,63 +516,53 @@ fn Shell() -> Element {
             }
         }
         div { class: "layout",
-            nav { class: "sidenav", aria_label: "Process rings",
-                button { class: if route == Route::Home { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(Route::Home),
-                    span { class: "nav-icon", HomeIcon {} } "Home"
-                }
+            nav { class: "sidenav", aria_label: "Main menu",
+                {nav_item(ctx, route == Route::Home, "⌂", "My work", Route::Home)}
                 if ctx.has("Adm1a:patient.read") {
-                    button { class: if route == Route::Visits { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(Route::Visits),
-                        span { class: "nav-icon", "◉" } "Active Visits"
-                    }
-                    button { class: if route == Route::Appointments { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(Route::Appointments),
-                        span { class: "nav-icon", "▦" } "Appointments"
-                    }
-                    button { class: if matches!(route, Route::Lists | Route::List(_)) { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(Route::Lists),
-                        span { class: "nav-icon", "☰" } "Lists"
-                    }
+                    {nav_item(ctx, route == Route::Visits, "⌕", "Find patient", Route::Visits)}
+                    {nav_item(ctx, matches!(route, Route::Lists | Route::List(_)), "☰", "Lists", Route::Lists)}
                 }
-                if ctx.has("Med2a:chart.write") || ctx.has("Edu3d:form.design") {
-                    button { class: if route == Route::Forms { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(Route::Forms),
-                        span { class: "nav-icon", "✎" } "Forms"
-                    }
-                }
-                if ctx.has("Adm3d:report.view") {
-                    button { class: if route == Route::Reports { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(Route::Reports),
-                        span { class: "nav-icon", "▤" } "Reports"
-                    }
-                }
-                div { class: "nav-section", "Rings" }
-                for r in rings.iter() {
+                div { class: "nav-section", "Journey" }
+                for s in crate::journey::Step::ALL {
                     {
-                        let code = r.str_("code");
-                        let is_active = active_ring.as_deref() == Some(code.as_str());
-                        let c2 = code.clone();
+                        let tabs = crate::journey::step_tabs(&ctx, s);
+                        let on = matches!(&route, Route::Step(x, _) if *x == s);
                         rsx! {
-                            div { key: "{code}", class: "nav-ring ring-{code}",
-                                button { class: if is_active { "nav-item active" } else { "nav-item" }, aria_expanded: is_active,
-                                    onclick: move |_| ctx.go(Route::Ring(c2.clone())),
-                                    span { class: "nav-icon", RingIcon { code: code.clone() } }
-                                    {r.str_("name")}
+                            if let Some((k, _)) = tabs.first().cloned() {
+                                button { key: "{s.num()}", class: if on { "nav-item active" } else { "nav-item" }, title: s.blurb(), onclick: move |_| ctx.go(Route::Step(s, k.clone())),
+                                    span { class: "nav-icon nav-num", "{s.num()}" } {s.name()}
                                 }
-                                if is_active {
-                                    for d in r.arr("divisions") {
-                                        {
-                                            // A department is one page; its sections are tabs on that page.
-                                            let dcode = d.str_("code");
-                                            let here = matches!(&route, Route::Sub(s) if s.starts_with(&dcode));
-                                            let first = d.arr("subdivisions").first().map(|s| s.str_("code")).unwrap_or_else(|| format!("{dcode}a"));
-                                            let dc2 = dcode.clone();
-                                            rsx! {
-                                                button { key: "{dcode}", class: if here { "nav-dept active" } else { "nav-dept" }, title: d.str_("formalName"),
-                                                    onclick: move |_| {
-                                                        let target = crate::screens::LAST_SECTION.read().get(&dc2).cloned().unwrap_or_else(|| first.clone());
-                                                        ctx.go(Route::Sub(target));
-                                                    },
-                                                    {d.str_("name")}
-                                                }
-                                            }
-                                        }
-                                    }
+                            }
+                        }
+                    }
+                }
+                div { class: "nav-section", "Hospital" }
+                for a in crate::journey::Area::ALL {
+                    {
+                        let tabs = crate::journey::area_tabs(&ctx, a);
+                        let on = matches!(&route, Route::Area(x, _) if *x == a);
+                        let icon = match a { crate::journey::Area::Stores => "▣", crate::journey::Area::Staff => "◔", crate::journey::Area::It => "⚙" };
+                        rsx! {
+                            if let Some((k, _)) = tabs.first().cloned() {
+                                button { key: "{a.name()}", class: if on { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(Route::Area(a, k.clone())),
+                                    span { class: "nav-icon", "{icon}" } {a.name()}
+                                }
+                            }
+                        }
+                    }
+                }
+                if ctx.has("Adm3d:report.view") { {nav_item(ctx, route == Route::Reports, "▤", "Reports", Route::Reports)} }
+                if ctx.has("Med2a:chart.write") || ctx.has("Edu3d:form.design") { {nav_item(ctx, route == Route::Forms, "✎", "Forms", Route::Forms)} }
+                {nav_item(ctx, matches!(route, Route::Departments | Route::Ring(_) | Route::Sub(_)), "◎", "Departments", Route::Departments)}
+                if matches!(route, Route::Departments | Route::Ring(_) | Route::Sub(_)) {
+                    for r in rings.iter() {
+                        {
+                            let code = r.str_("code");
+                            let c2 = code.clone();
+                            let here = active_ring.as_deref() == Some(code.as_str());
+                            rsx! {
+                                button { key: "{code}", class: format!("nav-dept ring-{code}{}", if here { " active" } else { "" }), onclick: move |_| ctx.go(Route::Ring(c2.clone())),
+                                    {r.str_("name")}
                                 }
                             }
                         }
@@ -559,10 +573,13 @@ fn Shell() -> Element {
                 match route.clone() {
                     Route::Home => rsx! { Home {} },
                     Route::Arrival => rsx! { ArrivalForm {} },
+
                     Route::Patient(id) => rsx! { crate::patients::PatientPage { key: "{id}", id: id } },
-                    Route::Visits => rsx! { crate::patients::ActiveVisits {} },
+                    Route::Visits => rsx! { crate::journey::FindPage {} },
+                    Route::Step(st, t) => rsx! { crate::journey::StepPage { key: "{st:?}", step: st, tab: t } },
+                    Route::Area(a, t) => rsx! { crate::journey::AreaPage { key: "{a:?}", area: a, tab: t } },
+                    Route::Departments => rsx! { crate::journey::DepartmentsPage {} },
                     Route::Screen(c) => rsx! { crate::placement::QueueScreen { key: "{c}", code: c } },
-                    Route::Appointments => rsx! { crate::appointments::AppointmentsPage {} },
                     Route::BedSetup => rsx! { crate::wards::BedSetup {} },
                     Route::Lists => rsx! { crate::lists::ListsPage {} },
                     Route::List(id) => rsx! { crate::lists::ListPage { key: "{id}", id: id } },
@@ -576,6 +593,14 @@ fn Shell() -> Element {
                     Route::Radha(id) => rsx! { crate::radha::RadhaRecordView { key: "{id}", id: id } },
                 }
             }
+        }
+    }
+}
+
+fn nav_item(ctx: Ctx, on: bool, icon: &'static str, label: &'static str, to: Route) -> Element {
+    rsx! {
+        button { class: if on { "nav-item active" } else { "nav-item" }, onclick: move |_| ctx.go(to.clone()),
+            span { class: "nav-icon", "{icon}" } "{label}"
         }
     }
 }

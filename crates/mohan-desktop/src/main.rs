@@ -8,6 +8,7 @@ mod billing;
 mod chart;
 mod forms;
 mod icons;
+mod journey;
 mod lists;
 mod med1;
 mod orders;
