@@ -3,19 +3,23 @@
 Connected hospital operations platform organised as four process rings (Medical, Maintenance,
 Administration, Education) × 4 divisions × 4 subdivisions (a–d).
 
-> **Status: development build** — Phase 1 foundation plus the Medical-ring emergency modules (ED triage/board,
-> trauma & MTP, burns, ACLS code runner, protocol registry). Synthetic data only; protocols await clinical-governance
-> approval. Written entirely in **Rust** (see [docs/03-rust-rewrite.md](docs/03-rust-rewrite.md)).
+> **Status: development build** — one-step arrival, emergency (triage board, trauma & MTP, burns, ACLS code
+> runner), queues and appointments, wards, patient chart, lab and radiology orders, pharmacy, stores, billing,
+> theatre, forms, staff roster, reports and FHIR export, arranged as a patient journey. Synthetic data only;
+> protocols await clinical-governance approval. Written entirely in **Rust**
+> (see [docs/03-rust-rewrite.md](docs/03-rust-rewrite.md)).
 
 ## Layout
 
 | Path | What |
 | --- | --- |
 | `taxonomy/catalog.json` | The fixed 4×4×4 ring catalog (single source of truth) |
-| `crates/mohan-core` | Shared domain: catalog, permission codes, request schemas, task state machine, clinical rules (triage, GCS, shock, burns TBSA/fluids/sepsis, ACLS prompts, checklists, protocol registry), `validate-taxonomy` tool |
-| `crates/mohan-api` | API server (axum + PostgreSQL): migrations, hash-chained audit, outbox, idempotency, authz, Med1/Edu3d modules |
-| `crates/mohan-desktop` | Desktop client (Dioxus): sign-in, command centre, ring navigation, ED board, episode workspace, burns, code runner |
-| `docs/` | Phase 0 blueprint, phase reports, traceability matrix |
+| `crates/mohan-core` | Shared domain: catalog, permission codes, request schemas, task state machine, clinical rules (triage, GCS, shock, burns TBSA/fluids/sepsis, ACLS prompts, checklists, protocol registry), patient records (sound-alike names, UHID check digit, vital and lab ranges), `validate-taxonomy` tool |
+| `crates/mohan-api` | API server (axum + PostgreSQL): migrations, hash-chained audit, outbox, idempotency, authz, and the modules for arrival, emergency, patients, queues, wards, chart, orders, pharmacy, stock, billing, theatre, forms, staff, reports and FHIR |
+| `crates/mohan-desktop` | Desktop and browser client (Dioxus): the journey menu, My work, patient page with journey bar, every step's screens |
+| `scripts/build-space.sh` | Builds the browser version for the Hugging Face Space |
+| `site/` | Showcase website (`index.html`) and the app's process map (`sequence.html`) |
+| `docs/` | Phase reports, feature write-ups, traceability matrix |
 
 ## How the app is arranged
 
@@ -26,7 +30,7 @@ patient page shows where the patient is and what is waiting. Details: [docs/11-j
 
 ## Registering a patient
 
-Press **+ New arrival** (top bar). Enter who the patient is, why they came and the first observations — once.
+Press **+ Arrival** (top bar) or open **1 Arrive** in the menu. Enter who the patient is, why they came and the first observations — once.
 On **Register**, MOHAN registers the patient, records triage, places them in the right area, raises the
 medico-legal and identification tasks, and for a cardiac arrest starts the code clock. The form shows what
 will happen before anything is saved. Details: [docs/04-one-step-arrival.md](docs/04-one-step-arrival.md).
@@ -42,12 +46,26 @@ send an updated file back. Details: [docs/06-radha-shared-records.md](docs/06-ra
 Find any patient from the top bar (name, UHID, ABHA number or phone), open their page to complete or correct
 their details and confirm their identity, and see every visit with its moves between sections. A returning
 patient gets a new visit, not a second record — the arrival form shows possible matches as you type.
-**Active Visits** lists everyone in the hospital now. Non-emergency sections run as **queues** (tokens,
+**Find patient** lists everyone in the hospital now. Non-emergency sections run as **queues** (tokens,
 priority, call to room, waiting-room screen); **Appointments** can be booked, checked in and tracked;
 Inpatients sections have a **ward view** with beds and admission requests from the ED; **Lists** hold named
 groups of patients. Patients can be registered to, listed in and sent
-between any Medical section ([docs/08-patient-sections.md](docs/08-patient-sections.md)). The roadmap for the
-rest of the OpenMRS-style features is in [docs/09-openmrs-feature-plan.md](docs/09-openmrs-feature-plan.md).
+between any Medical section ([docs/08-patient-sections.md](docs/08-patient-sections.md)).
+
+## Enter once, the rest follows
+
+Features from the wider OpenMRS family are re-implemented in MOHAN's own code
+([docs/09-openmrs-feature-plan.md](docs/09-openmrs-feature-plan.md),
+[docs/10-openmrs-modules.md](docs/10-openmrs-modules.md)): the patient chart (vitals, allergies, problems,
+notes, vaccines), lab and radiology orders with results, pharmacy and stores, billing, theatre, forms, staff
+roster, reports and FHIR export. Each entry drives what comes after it: a section's visit fee, a test or a
+dispensed medicine goes on the bill; critical vitals or results raise an urgent to-do; diagnoses join the
+problem list; an appointment or a vaccine's next dose queues a reminder.
+
+## Website
+
+`site/index.html` is a one-page tour of MOHAN (rings, the enter-once flow, features, screens, how to try it);
+`site/sequence.html` maps the app's process sequence. Open either file in a browser.
 
 ## Use it in a browser (Hugging Face)
 
@@ -100,7 +118,7 @@ DATABASE_URL=postgres://mohan:***@db-host:5432/mohan MOHAN_SEED=1 cargo run --re
 cargo test --workspace
 ```
 
-Runs the catalog checks, the clinical-rule tests, and 44 end-to-end API scenarios (each against its own
+Runs the catalog checks, the clinical-rule tests, and 61 end-to-end API scenarios (each against its own
 throw-away embedded PostgreSQL). Regenerate the traceability matrix with:
 
 ```bash
