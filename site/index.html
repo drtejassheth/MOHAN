@@ -173,8 +173,8 @@ footer{border-top:1px solid var(--line)}
 
 <section class="band" id="screens">
   <div class="wrap">
-    <h2>Short labels, calm screens</h2>
-    <p class="lead">One or two words per tab and button, longer help on hover. Departments are single pages with their sections as tabs.</p>
+    <h2>The visit, step by step</h2>
+    <p class="lead">The menu follows the patient, from 1 Arrive to 8 Discharge. Each role opens on its own step, and every patient page shows what is waiting. One or two words per tab and button, longer help on hover.</p>
     <div class="shots" id="shots" tabindex="0" aria-label="Screenshots"></div>
     <div class="shotnav"><button id="prev" aria-label="Previous screenshot">‹</button><button id="next" aria-label="Next screenshot">›</button></div>
     <p class="note">Screens from the development build with synthetic patients.</p>
@@ -335,7 +335,7 @@ const CARDS=[
 ];
 document.getElementById('cards').innerHTML=CARDS.map(c=>`<div class="card" style="--c:var(${c[0]})"><h3><span class="dot"></span>${c[1]}</h3><ul>${c[2].map(x=>`<li>${x}</li>`).join('')}</ul><p class="src">${c[3].startsWith('MOHAN')?'':'Modelled on: '}${c[3]}</p></div>`).join('');
 
-const SHOTS=[['new-arrival-form.jpg','New arrival: enter once, see what will happen before saving'],['after-registration.jpg','After registration: what was done, in one card'],['opd-queue.jpg','OPD queue with tokens, priority and rooms'],['patient-page-short-labels.jpg','Patient page with short labels'],['appointments.jpg','Appointments by day and month'],['ward-admission-request.jpg','Ward view with an admission request from the ED'],['switch-user.jpg','Switch user to see each role\'s view']];
+const SHOTS=[['my-work.jpg','My work: the visit in eight steps, with live counts'],['arrive-form.jpg','1 Arrive: enter once, see what will happen before saving'],['er-registered.jpg','2 Emergency: registered, triaged and placed in one step'],['consult-queue.jpg','3 Queue and consult: tokens, priority and rooms'],['patient-journey.jpg','Patient page: the journey bar shows where they are and what is waiting'],['tests-lab.jpg','4 Tests: results flagged as they are typed'],['pharmacist-view.jpg','5 Pharmacy, as the pharmacist sees it: only their step'],['billing.jpg','7 Billing: the visit fee, tests and medicines are already on the bill'],['switch-user.jpg','Switch user to see each role\'s view']];
 const sh=document.getElementById('shots');
 sh.innerHTML=SHOTS.map(s=>`<figure><img src="screens/${s[0]}" alt="${s[1]}" width="800" height="504" loading="lazy"><figcaption>${s[1]}</figcaption></figure>`).join('');
 const step=d=>{const f=sh.querySelector('figure');sh.scrollBy({left:d*((f?f.offsetWidth:600)+16),behavior:'smooth'})};
