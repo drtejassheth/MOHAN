@@ -9,6 +9,8 @@ Administration, Education) × 4 divisions × 4 subdivisions (a–d).
 > protocols await clinical-governance approval. Written entirely in **Rust**
 > (see [docs/03-rust-rewrite.md](docs/03-rust-rewrite.md)).
 
+![MOHAN: My work page with the menu arranged as the patient's visit, 1 Arrive to 8 Discharge](site/screens/my-work.jpg)
+
 ## Layout
 
 | Path | What |
@@ -27,6 +29,17 @@ The side menu follows the patient's visit: **1 Arrive → 2 Emergency → 3 Queu
 5 Pharmacy → 6 Ward and theatre → 7 Billing → 8 Discharge**, then the hospital's support areas (Stores, Staff,
 IT, Reports, Forms) and the four-ring **Departments** catalogue. Each role opens on its own step, and every
 patient page shows where the patient is and what is waiting. Details: [docs/11-journey-menu.md](docs/11-journey-menu.md).
+
+### Screens
+
+<table>
+<tr><td width="50%" valign="top"><img src="site/screens/arrive-form.jpg" alt="1 Arrive: enter once, see what will happen before saving"><br><sub>1 Arrive: enter once, see what will happen before saving</sub></td><td width="50%" valign="top"><img src="site/screens/er-registered.jpg" alt="2 Emergency: registered, triaged and placed in one step"><br><sub>2 Emergency: registered, triaged and placed in one step</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="site/screens/consult-queue.jpg" alt="3 Queue and consult: tokens, priority and rooms"><br><sub>3 Queue and consult: tokens, priority and rooms</sub></td><td width="50%" valign="top"><img src="site/screens/patient-journey.jpg" alt="Patient page: the journey bar shows what is waiting"><br><sub>Patient page: the journey bar shows what is waiting</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="site/screens/tests-lab.jpg" alt="4 Tests: results flagged as they are typed"><br><sub>4 Tests: results flagged as they are typed</sub></td><td width="50%" valign="top"><img src="site/screens/pharmacist-view.jpg" alt="5 Pharmacy, as the pharmacist sees it"><br><sub>5 Pharmacy, as the pharmacist sees it</sub></td></tr>
+<tr><td width="50%" valign="top"><img src="site/screens/billing.jpg" alt="7 Billing: fee, tests and medicines already on the bill"><br><sub>7 Billing: fee, tests and medicines already on the bill</sub></td><td width="50%" valign="top"><img src="site/screens/switch-user.jpg" alt="Switch user to see each role's view"><br><sub>Switch user to see each role's view</sub></td></tr>
+</table>
+
+Screens from the development build with synthetic patients.
 
 ## Registering a patient
 
