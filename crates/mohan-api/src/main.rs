@@ -2,7 +2,8 @@
 //! Environment: DATABASE_URL (real PostgreSQL; otherwise embedded dev server under MOHAN_PG_DIR or .data/postgres),
 //! HOST (default 127.0.0.1), PORT (default 4310), MOHAN_SEED=1 to seed synthetic data into a real database,
 //! MOHAN_OPEN_ACCESS=1/0 to force password-free development sign-in on/off (default: on only for the
-//! embedded development database on a loopback address).
+//! embedded development database on a loopback address), MOHAN_STOP_WITH_PARENT=1 to shut down cleanly when the
+//! program that started it (the installed desktop app) closes.
 use mohan_api::platform::outbox::OutboxRelay;
 use mohan_api::{Db, build_app_with, migrate::migrate, modules::tasks::task_notifier, seed::seed_all};
 use std::sync::Arc;
@@ -63,14 +64,15 @@ async fn serve(db: &Db, cmd: &str, host: &str, port: u16) -> Result<(), String> 
     axum::serve(listener, build_app_with(db.clone(), open_access))
         .with_graceful_shutdown(async {
             let ctrl_c = tokio::signal::ctrl_c();
+            let parent = parent_closed();
             #[cfg(unix)]
             {
                 let mut term = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()).expect("signal handler");
-                tokio::select! { _ = ctrl_c => {}, _ = term.recv() => {} }
+                tokio::select! { _ = ctrl_c => {}, _ = term.recv() => {}, _ = parent => {} }
             }
             #[cfg(not(unix))]
             {
-                let _ = ctrl_c.await;
+                tokio::select! { _ = ctrl_c => {}, _ = parent => {} }
             }
             println!("[mohan-api] shutting down…");
         })
@@ -78,6 +80,25 @@ async fn serve(db: &Db, cmd: &str, host: &str, port: u16) -> Result<(), String> 
         .map_err(|e| e.to_string())?;
     relay_task.abort();
     Ok(())
+}
+
+/// The installed desktop app starts this server with MOHAN_STOP_WITH_PARENT=1 and keeps the server's standard
+/// input open. When the app closes — or crashes — the input ends, and the server stops its database and exits.
+/// Without the variable this never completes.
+async fn parent_closed() {
+    if std::env::var("MOHAN_STOP_WITH_PARENT").as_deref() != Ok("1") {
+        return std::future::pending().await;
+    }
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    std::thread::spawn(move || {
+        use std::io::Read;
+        let mut buf = [0u8; 64];
+        let mut input = std::io::stdin();
+        while matches!(input.read(&mut buf), Ok(n) if n > 0) {}
+        let _ = tx.send(());
+    });
+    let _ = rx.await;
+    println!("[mohan-api] the app that started this server has closed");
 }
 
 /// Password-free sign-in is for building the app on one computer: it is on by default only for the

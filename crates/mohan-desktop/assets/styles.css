@@ -605,3 +605,8 @@ input.wide { width: 100%; margin: 6px 0; }
 .js-wait { border-color: #f59e0b; color: var(--text); background: color-mix(in srgb, #f59e0b 14%, transparent); font-weight: 600; }
 .js small { font-weight: 500; }
 .journey-next { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+/* Installed app: the update question / "update ready" bar, and the Updates page. */
+.update-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 14px; background: var(--info-bg); color: var(--info-ink); border-bottom: 1px solid color-mix(in srgb, var(--info) 35%, transparent); font-size: 13px; }
+.update-bar .update-error { color: var(--bad-ink); }
+.update-notes { white-space: pre-wrap; margin: 4px 0 0; }

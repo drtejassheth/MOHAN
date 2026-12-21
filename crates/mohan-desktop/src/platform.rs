@@ -21,10 +21,23 @@ pub fn api_base() -> String {
 }
 
 // ---------------- small local storage (preferences, code-runner offline queue) ----------------
+/// This person's MOHAN folder on this computer: preferences, and for the installed app the database, logs and
+/// downloaded updates. macOS: ~/Library/Application Support/MOHAN · Windows: %LOCALAPPDATA%\MOHAN ·
+/// Linux: ~/.local/share/MOHAN. MOHAN_DATA_DIR overrides it.
 #[cfg(not(target_arch = "wasm32"))]
-fn data_dir() -> std::path::PathBuf {
-    let base = std::env::var("HOME").map(std::path::PathBuf::from).unwrap_or_else(|_| std::path::PathBuf::from("."));
-    let d = base.join("Library").join("Application Support").join("MOHAN");
+pub fn data_dir() -> std::path::PathBuf {
+    use std::path::PathBuf;
+    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let home = || var("HOME").unwrap_or_else(|| PathBuf::from("."));
+    let d = if let Some(d) = var("MOHAN_DATA_DIR") {
+        d
+    } else if cfg!(target_os = "macos") {
+        home().join("Library").join("Application Support").join("MOHAN")
+    } else if cfg!(windows) {
+        var("LOCALAPPDATA").or_else(|| var("USERPROFILE").map(|p| p.join("AppData").join("Local"))).unwrap_or_else(|| PathBuf::from(".")).join("MOHAN")
+    } else {
+        var("XDG_DATA_HOME").unwrap_or_else(|| home().join(".local").join("share")).join("MOHAN")
+    };
     let _ = std::fs::create_dir_all(&d);
     d
 }
@@ -108,4 +121,56 @@ fn download(file_name: &str, text: &str) -> Result<(), wasm_bindgen::JsValue> {
     a.click();
     web_sys::Url::revoke_object_url(&url)?;
     Ok(())
+}
+
+// ---------------- the installed app: its own server, and updates (nothing to do on the web) ----------------
+/// What the opening screen says while the server is not answering yet.
+pub fn starting_text() -> String {
+    #[cfg(target_arch = "wasm32")]
+    return "Preparing your hospital in this browser…".into();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        if !crate::server::managed() {
+            return "Waiting for the MOHAN server to start…".into();
+        }
+        match crate::server::last_error() {
+            Some(e) => format!("MOHAN could not start: {e}"),
+            None if data_dir().join("postgres").join("data").is_dir() => "Starting…".into(),
+            None => "Starting… the first start takes a minute and needs the internet once.".into(),
+        }
+    }
+}
+
+/// True in the installed app, which starts its own server (so "not connected yet" at start-up is expected).
+pub fn own_server() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return false;
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::server::managed()
+}
+
+/// Background update checks (installed app with automatic updates on).
+pub async fn update_checks() {
+    #[cfg(not(target_arch = "wasm32"))]
+    crate::update::background().await;
+}
+
+/// The bar that asks about automatic updates and says when one is ready.
+#[dioxus::prelude::component]
+pub fn UpdateBar() -> dioxus::prelude::Element {
+    use dioxus::prelude::*;
+    #[cfg(not(target_arch = "wasm32"))]
+    return rsx! { crate::update::UpdateBar {} };
+    #[cfg(target_arch = "wasm32")]
+    return rsx! {};
+}
+
+/// IT and audit › Updates.
+#[dioxus::prelude::component]
+pub fn UpdatesScreen() -> dioxus::prelude::Element {
+    use dioxus::prelude::*;
+    #[cfg(not(target_arch = "wasm32"))]
+    return rsx! { crate::update::UpdatesScreen {} };
+    #[cfg(target_arch = "wasm32")]
+    return rsx! {};
 }

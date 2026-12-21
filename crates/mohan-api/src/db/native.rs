@@ -169,7 +169,8 @@ impl EmbeddedPg {
         settings.timeout = Some(std::time::Duration::from_secs(60));
         if let Some(dir) = &persist_dir {
             std::fs::create_dir_all(dir).map_err(|e| format!("cannot create {}: {e}", dir.display()))?;
-            let dir = std::fs::canonicalize(dir).map_err(|e| e.to_string())?;
+            // An absolute path without Windows' `\\?\` prefix, which the PostgreSQL tools do not accept.
+            let dir = std::path::absolute(dir).map_err(|e| e.to_string())?;
             // The superuser password is created once and kept next to the data (owner-only permissions).
             let pw_file = dir.join("superuser-password");
             let password = match std::fs::read_to_string(&pw_file) {

@@ -1,0 +1,162 @@
+name: Installers
+
+# Builds the Windows and Mac installers and tries each one: install, start, update, uninstall.
+#
+#  - Push a tag such as v0.4.0 (the version in Cargo.toml): after both builds pass, a GitHub Release is
+#    published with the installers and the update feed (latest.json) that installed copies of MOHAN read.
+#  - Run by hand (Actions > Installers > Run workflow): builds and tests only. The installers are attached
+#    to the run; nothing is published.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  mac:
+    name: Mac installer
+    runs-on: macos-latest
+    timeout-minutes: 90
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Version
+        id: version
+        run: |
+          v=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "$GITHUB_REF_NAME" != "v$v" ]; then
+            echo "::error::The tag $GITHUB_REF_NAME does not match the version in Cargo.toml ($v)"; exit 1
+          fi
+      - name: Restore build cache
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: mac-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            mac-${{ hashFiles('Cargo.lock') }}-
+            mac-
+      - name: Build for Apple Silicon and Intel, package
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          sh scripts/package-mac.sh --universal dist
+      - name: Save build cache
+        if: github.ref_type != 'tag' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Try it - install, start, update
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # the first start downloads PostgreSQL from GitHub
+        run: sh scripts/test-mac-app.sh dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: |
+            dist/*.dmg
+            dist/*.zip
+          if-no-files-found: error
+
+  windows:
+    name: Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Version
+        id: version
+        shell: bash
+        run: |
+          v=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - name: Restore build cache
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: windows-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            windows-${{ hashFiles('Cargo.lock') }}-
+            windows-
+      - name: Build
+        run: cargo build --release -p mohan-api -p mohan-desktop
+      - name: Save build cache
+        if: github.ref_type != 'tag' && steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $nsis = "${env:ProgramFiles(x86)}\NSIS"
+          if (-not (Test-Path "$nsis\makensis.exe")) { choco install nsis -y --no-progress }
+          $v = "${{ steps.version.outputs.version }}"
+          New-Item -ItemType Directory -Force dist | Out-Null
+          & "$nsis\makensis.exe" /V3 "/DVERSION=$v" "/DSRC=$PWD\target\release" "/DOUT=$PWD\dist\MOHAN-$v-windows-setup.exe" packaging\windows\installer.nsi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: Try it - install, start, update, uninstall
+        shell: pwsh
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # the first start downloads PostgreSQL from GitHub
+        run: .\packaging\windows\test-installer.ps1 -Setup "dist\MOHAN-${{ steps.version.outputs.version }}-windows-setup.exe" -Version "${{ steps.version.outputs.version }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows
+          path: dist/*.exe
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    if: github.ref_type == 'tag'
+    needs: [mac, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Update feed, checksums, release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.mac.outputs.version }}
+        run: |
+          python3 packaging/make-feed.py "$VERSION" dist packaging/whats-new.md > dist/latest.json
+          cat dist/latest.json
+          (cd dist && sha256sum MOHAN-* > SHA256SUMS.txt)
+          { cat packaging/whats-new.md; echo; cat packaging/release-notes.md; } > notes.md
+          gh release create "v$VERSION" --verify-tag --title "MOHAN $VERSION" --notes-file notes.md \
+            "dist/MOHAN-$VERSION-windows-setup.exe" "dist/MOHAN-$VERSION-mac.dmg" "dist/MOHAN-$VERSION-mac.zip" \
+            dist/latest.json dist/SHA256SUMS.txt

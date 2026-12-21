@@ -143,6 +143,9 @@ pub fn App() -> Element {
         }
     });
 
+    // Installed app with automatic updates on: look for a new version now and then.
+    use_future(crate::platform::update_checks);
+
     // Development walk-through (MOHAN_SMOKE_DIR); does nothing in normal use.
     use_hook(move || {
         if crate::smoke::enabled() {
@@ -278,12 +281,13 @@ fn Opening() -> Element {
                     LogoMark { size: 52 }
                     div { h1 { "MOHAN" } p { class: "muted", "Hospital Network" } }
                 }
-                StatusPill {}
+                // The installed app is still starting its own server: "disconnected" would only alarm.
+                if STATUS.read().connected || !crate::platform::own_server() { StatusPill {} }
                 if let Some(e) = err {
                     p { class: "alert alert-error", role: "alert", "Could not open MOHAN: {e}" }
                     button { class: "btn btn-primary", onclick: move |_| { spawn(async move { open_sign_in(ctx, DEFAULT_OPEN_USER).await; }); }, "Try again" }
                 } else {
-                    p { class: "muted", if STATUS.read().connected { "Opening…" } else if crate::platform::WEB { "Preparing your hospital in this browser…" } else { "Waiting for the MOHAN server to start…" } }
+                    p { class: "muted", if STATUS.read().connected { "Opening…" } else { {crate::platform::starting_text()} } }
                 }
             }
         }
@@ -509,6 +513,7 @@ fn Shell() -> Element {
                 LogoutIcon {}
             } }
         }
+        crate::platform::UpdateBar {}
         if !bg.is_empty() {
             div { class: "bg-banner", role: "alert",
                 {format!("BREAK-GLASS ACTIVE for {} — every action is flagged for review",

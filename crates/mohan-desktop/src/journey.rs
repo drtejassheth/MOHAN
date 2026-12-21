@@ -161,6 +161,7 @@ pub fn area_tabs(ctx: &Ctx, area: Area) -> Vec<(String, String)> {
             add(ctx.has("Adm3b:fhir.export"), "integrations", "Integrations");
             add(ctx.has("Adm3c:outbox.read"), "support", "IT support");
             add(ctx.has("Adm3d:audit.read"), "audit", "Audit");
+            add(!crate::platform::WEB, "updates", "Updates");
         }
     }
     t
@@ -349,6 +350,7 @@ pub fn AreaPage(area: Area, tab: String) -> Element {
                 (Area::It, "integrations") => rsx! { crate::admin::IntegrationsScreen {} },
                 (Area::It, "support") => rsx! { crate::screens::OutboxScreen {} },
                 (Area::It, "audit") => rsx! { crate::screens::AuditScreen {} },
+                (Area::It, "updates") => rsx! { crate::platform::UpdatesScreen {} },
                 (Area::It, _) => rsx! {
                     if has("Adm3a:user.manage") { crate::admin::UsersScreen {} }
                     crate::screens::BreakGlassScreen {}

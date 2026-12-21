@@ -11,6 +11,15 @@ Administration, Education) × 4 divisions × 4 subdivisions (a–d).
 
 ![MOHAN: My work page with the menu arranged as the patient's visit, 1 Arrive to 8 Discharge](site/screens/my-work.jpg)
 
+## Install
+
+**[Download the latest version](https://github.com/drtejassheth/MOHAN/releases/latest)** — a Windows
+installer (`…-windows-setup.exe`) and a Mac disk image (`…-mac.dmg`, Apple Silicon and Intel). The installed
+app starts its own server and database and can **update itself automatically**: the Windows installer asks,
+the Mac app asks the first time it opens, and **IT and audit › Updates** changes it later. The installers
+are not code-signed yet, so Windows and macOS ask you to confirm the first time. Details:
+[docs/12-installers-and-updates.md](docs/12-installers-and-updates.md).
+
 ## Layout
 
 | Path | What |
@@ -20,6 +29,7 @@ Administration, Education) × 4 divisions × 4 subdivisions (a–d).
 | `crates/mohan-api` | API server (axum + PostgreSQL): migrations, hash-chained audit, outbox, idempotency, authz, and the modules for arrival, emergency, patients, queues, wards, chart, orders, pharmacy, stock, billing, theatre, forms, staff, reports and FHIR |
 | `crates/mohan-desktop` | Desktop and browser client (Dioxus): the journey menu, My work, patient page with journey bar, every step's screens |
 | `scripts/build-space.sh` | Builds the browser version for the Hugging Face Space |
+| `packaging/`, `scripts/package-mac.sh`, `.github/workflows/installers.yml` | Windows and Mac installers, the update feed, and the GitHub workflow that builds, tries and publishes them |
 | `site/` | Showcase website (`index.html`) and the app's process map (`sequence.html`) |
 | `docs/` | Phase reports, feature write-ups, traceability matrix |
 
@@ -131,7 +141,7 @@ DATABASE_URL=postgres://mohan:***@db-host:5432/mohan MOHAN_SEED=1 cargo run --re
 cargo test --workspace
 ```
 
-Runs the catalog checks, the clinical-rule tests, and 61 end-to-end API scenarios (each against its own
+Runs the catalog checks, the clinical-rule tests, the updater's checks, and 61 end-to-end API scenarios (each against its own
 throw-away embedded PostgreSQL). Regenerate the traceability matrix with:
 
 ```bash

@@ -25,6 +25,11 @@ base64 = "0.22"
 tokio.workspace = true
 dioxus = { version = "0.7", features = ["desktop"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+sha2 = "0.10"
+
+# Windows: the icon and name inside the program file (see build.rs).
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
 
 # Web (static Hugging Face Space): the same screens and the MOHAN server, both compiled to WebAssembly;
 # the database (PGlite) is stored in the browser.
