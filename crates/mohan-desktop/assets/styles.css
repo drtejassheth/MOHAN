@@ -610,3 +610,17 @@ input.wide { width: 100%; margin: 6px 0; }
 .update-bar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 14px; background: var(--info-bg); color: var(--info-ink); border-bottom: 1px solid color-mix(in srgb, var(--info) 35%, transparent); font-size: 13px; }
 .update-bar .update-error { color: var(--bad-ink); }
 .update-notes { white-space: pre-wrap; margin: 4px 0 0; }
+/* Staff area: attendance sheet and payslip */
+.att th.day, .att td.day { text-align: center; padding: 3px 0; min-width: 24px; font-size: 11px; font-weight: 700; }
+.att td.day { border-left: 1px solid var(--border); }
+.att td.c-P, .att td.c-D { background: color-mix(in srgb, #16a34a 18%, transparent); }
+.att td.c-H, .att td.c-HL, .att td.c-HU { background: color-mix(in srgb, #eab308 22%, transparent); }
+.att td.c-A, .att td.c-U { background: color-mix(in srgb, #dc2626 22%, transparent); }
+.att td.c-L { background: color-mix(in srgb, #6366f1 22%, transparent); }
+.att td.c-O, .att td.c-F { color: var(--faint); font-weight: 500; }
+.att td.c-N { color: var(--warn); }
+.att td.today { outline: 2px solid var(--accent); outline-offset: -2px; }
+.payslip { max-width: 780px; }
+textarea.wide { width: 100%; margin: 6px 0; }
+label.stat-chip { flex-direction: row; align-items: center; gap: 5px; color: var(--text); letter-spacing: 0; }
+.form-field label.check, .form-field > span { display: flex; flex-direction: row; align-items: center; gap: 6px; }

@@ -197,15 +197,15 @@ fn OrderForm(id: String, ondone: EventHandler<()>) -> Element {
                         for x in concepts.iter() { option { key: "{x.str_(\"code\")}", value: x.str_("code"), {format!("{} · {}", x.str_("name"), x.str_("category"))} } }
                     }
                 }
-                select { value: "{priority}", onchange: move |e| priority.set(e.value()), for p in ["routine", "urgent", "stat"] { option { key: "{p}", value: "{p}", "{p}" } } }
+                select { value: "{priority}", onchange: move |e| priority.set(e.value()), for p in ["routine", "urgent", "stat"] { option { key: "{p}", value: "{p}", selected: priority().to_string() == p.to_string(), "{p}" } } }
                 if let Some(pr) = selected_price.filter(|p| *p > 0) { span { class: "muted small", title: "Billed automatically", {if kind() == "drug" { format!("{} each", rupees(pr)) } else { rupees(pr) }} } }
             }
             if kind() == "drug" {
                 div { class: "inline-form",
                     NumField { label: "Dose", value: dose(), onchange: move |x| dose.set(x) }
-                    select { value: "{dose_unit}", onchange: move |e| dose_unit.set(e.value()), for u in ["tab", "cap", "ml", "mg", "g", "vial", "amp", "drop", "puff", "sachet", "unit"] { option { key: "{u}", value: "{u}", "{u}" } } }
-                    select { value: "{route}", onchange: move |e| route.set(e.value()), for r in ["oral", "iv", "im", "sc", "topical", "inhaled", "eye", "ear", "rectal"] { option { key: "{r}", value: "{r}", "{r}" } } }
-                    select { value: "{freq}", onchange: move |e| freq.set(e.value()), for f in ["OD", "BD", "TDS", "QID", "HS", "Q6H", "Q8H", "Q12H", "SOS", "STAT"] { option { key: "{f}", value: "{f}", selected: freq() == f, "{f}" } } }
+                    select { value: "{dose_unit}", onchange: move |e| dose_unit.set(e.value()), for u in ["tab", "cap", "ml", "mg", "g", "vial", "amp", "drop", "puff", "sachet", "unit"] { option { key: "{u}", value: "{u}", selected: dose_unit().to_string() == u.to_string(), "{u}" } } }
+                    select { value: "{route}", onchange: move |e| route.set(e.value()), for r in ["oral", "iv", "im", "sc", "topical", "inhaled", "eye", "ear", "rectal"] { option { key: "{r}", value: "{r}", selected: route().to_string() == r.to_string(), "{r}" } } }
+                    select { value: "{freq}", onchange: move |e| freq.set(e.value()), for f in ["OD", "BD", "TDS", "QID", "HS", "Q6H", "Q8H", "Q12H", "SOS", "STAT"] { option { key: "{f}", value: "{f}", selected: freq().to_string() == f, "{f}" } } }
                     NumField { label: "Days", value: days(), onchange: move |x| days.set(x), min: 1.0, max: 365.0 }
                     NumField { label: "Qty", value: qty(), onchange: move |x| qty.set(x) }
                     Info { text: "Leave Qty empty for tablets/capsules: it is worked out as dose × times a day × days. Give it for SOS or liquids.".to_string() }

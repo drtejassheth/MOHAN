@@ -10,7 +10,7 @@ server is unchanged (one field added to Active Visits); only where each screen i
 | --- | --- |
 | — | **My work** (home), **Find patient**, **Lists** |
 | Journey | **1 Arrive**, **2 Emergency**, **3 Queue and consult**, **4 Tests**, **5 Pharmacy**, **6 Ward and theatre**, **7 Billing**, **8 Discharge** |
-| Hospital | **Stores**, **Staff and roster**, **IT and audit**, **Reports**, **Forms**, **Departments** |
+| Hospital | **Stores**, **Staff**, **IT and audit**, **Reports**, **Forms**, **Departments** |
 
 Each user sees only the steps and areas they can work in (from their permissions). A step strip (1–8) runs
 across the top of every step page and of My work.
@@ -28,7 +28,8 @@ across the top of every step page and of My work.
 | 7 Billing | Bills · Payments · Prices | Administration › Finance |
 | 8 Discharge | Ready to leave (discharge, or Disposition for emergency patients; Follow-up booking) · Reminders | queue rows, ward beds, Administration › People › Front Office |
 
-Hospital areas: **Stores** (Stock, Purchasing, Issue, Item list), **Staff and roster**, **IT and audit** (Access,
+Hospital areas: **Stores** (Stock, Purchasing, Issue, Item list), **Staff** (people, roster, leave, attendance, claims, payroll,
+hiring, appraisal, training — see `13-staff-hr-payroll.md`), **IT and audit** (Access,
 Integrations, IT support, Audit). **Departments** keeps the four-ring catalogue (including Maintenance and
 Education); a section that is worked in the journey opens its step or area.
 

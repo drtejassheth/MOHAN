@@ -74,6 +74,10 @@ pub fn roles() -> Vec<RoleDef> {
             permissions: cat(s(&["Adm3c:task.create", "Adm1a:patient.read", "Med4b:imaging.work"]), q(&["Med4b"])) },
         RoleDef { code: "pharmacist", name: "Pharmacist", description: "Dispensing and pharmacy stock (Adm4c, Adm4d)",
             permissions: cat(s(&["Adm3c:task.create", "Adm1a:patient.read", "Adm4a:item.read", "Adm4c:stock.manage", "Adm4d:dispense"]), q(&["Adm4c", "Adm4d"])) },
+        RoleDef { code: "hr_officer", name: "HR officer", description: "Staff records, leave, attendance, hiring, appraisal and training (Adm1c)",
+            permissions: cat(s(&["Adm3c:task.create", "Adm1c:staff.manage", "Adm1c:hr.manage"]), q(&["Adm1c"])) },
+        RoleDef { code: "accountant", name: "Accounts / payroll", description: "Salaries, payroll runs, claims and final settlements (Adm2d)",
+            permissions: cat(s(&["Adm3c:task.create", "Adm2d:payroll.manage"]), q(&["Adm2d"])) },
         RoleDef { code: "cashier", name: "Billing / cashier", description: "Bills, prices and payments (Adm2a, Adm2b)",
             permissions: cat(s(&["Adm3c:task.create", "Adm1a:patient.read", "Adm2a:bill.manage", "Adm2b:payment.take"]), q(&["Adm2a", "Adm2b"])) },
     ]
@@ -97,6 +101,8 @@ pub const DEV_USERS: &[(&str, &str, &[(&str, &str)])] = &[
     ("rad.demo", "Demo Radiographer", &[("radiographer", "FAC-01")]),
     ("pharm.demo", "Demo Pharmacist", &[("pharmacist", "FAC-01")]),
     ("bill.demo", "Demo Cashier", &[("cashier", "FAC-01")]),
+    ("hr.demo", "Demo HR Officer", &[("hr_officer", "FAC-01")]),
+    ("accounts.demo", "Demo Accountant", &[("accountant", "FAC-01")]),
     ("master.demo", "DEV Master (all access)", &[("dev_master", "FAC-01"), ("dev_master", "FAC-02")]),
 ];
 
@@ -155,6 +161,68 @@ pub async fn ensure_dev_users(db: &Db) -> ApiResult<()> {
         }
     }
     Ok(())
+}
+
+/// Demo staff records so the HR screens have something to show: every demo login gets a staff number, a joining
+/// date, an example salary on the "Standard" structure and this year's leave. Runs once (when there are no staff
+/// records at all); a hospital's real records are entered by its HR office.
+pub async fn seed_hr_demo(db: &Db) -> ApiResult<()> {
+    let Some(org) = db.opt("SELECT id FROM organization WHERE code = 'MOHAN-DEMO'", &[]).await? else { return Ok(()) };
+    if db.opt("SELECT 1 AS x FROM hr_employee LIMIT 1", &[]).await?.is_some() {
+        return Ok(());
+    }
+    let org = org.s("id");
+    let Some(structure) = db.opt("SELECT id FROM hr_pay_structure WHERE name = 'Standard'", &[]).await? else { return Ok(()) };
+    let structure = structure.s("id");
+    let year = chrono::Datelike::year(&(chrono::Utc::now() + chrono::Duration::minutes(330)).date_naive());
+    let mut c = db.conn().await?;
+    let t = c.begin().await?;
+    let home = t.one("SELECT id FROM facility WHERE org_id = $1 ORDER BY code LIMIT 1", &p![&org]).await?.s("id");
+    let start = chrono::NaiveDate::from_ymd_opt(2023, 4, 1).unwrap_or_default();
+    let mut n = 0i64;
+    for (username, display, grants) in DEV_USERS {
+        let Some(u) = t.opt("SELECT id FROM app_user WHERE org_id = $1 AND lower(username) = lower($2)", &p![&org, *username]).await? else { continue };
+        let Some((role, fac)) = grants.first() else { continue };
+        let Some(f) = t.opt("SELECT id FROM facility WHERE org_id = $1 AND code = $2", &p![&org, *fac]).await? else { continue };
+        let (uid, fid) = (u.s("id"), f.s("id"));
+        n += 1;
+        let joined = (start + chrono::Duration::days(n * 53)).to_string();
+        // EXAMPLE monthly basic pay, in paise.
+        let basic: i64 = match *role {
+            "doctor" | "clinical_governance" => 8_000_000,
+            "dev_master" | "sysadmin" => 6_000_000,
+            "nurse" | "pharmacist" | "lab_tech" | "radiographer" | "blood_bank" | "hr_officer" | "accountant" => 3_200_000,
+            _ => 1_800_000,
+        };
+        let designation = display.trim_start_matches("Demo ").trim_start_matches("DEV ").to_string();
+        t.exec(
+            "INSERT INTO hr_employee (user_id, facility_id, employee_no, joined_on, confirmed_on, designation) VALUES ($1,$2,$3,$4::date,$4::date + 180,$5)",
+            &p![&uid, &fid, mohan_core::hr::employee_no(n), &joined, designation],
+        )
+        .await?;
+        t.exec("INSERT INTO hr_staff_event (user_id, kind, effective_on, summary, created_by) VALUES ($1,'joined',$2::date,'Joined (demo record)',$1)", &p![&uid, &joined]).await?;
+        t.exec("INSERT INTO hr_pay_assignment (user_id, structure_id, basic, from_day, created_by) VALUES ($1,$2,$3,$4::date,$1)", &p![&uid, &structure, basic, &joined]).await?;
+        t.exec(
+            "INSERT INTO hr_leave_allocation (user_id, leave_type, year, days, created_by)
+             SELECT $1, code, $2::int, days_per_year, $1 FROM hr_leave_type WHERE active AND days_per_year > 0",
+            &p![&uid, year],
+        )
+        .await?;
+    }
+    t.exec(
+        "INSERT INTO id_sequence (facility_id, name, next_value) VALUES ($1, 'employee', $2) ON CONFLICT (facility_id, name) DO UPDATE SET next_value = GREATEST(id_sequence.next_value, $2)",
+        &p![&home, n + 1],
+    )
+    .await?;
+    // The demo nurse reports to the demo doctor, so a supervisor's approval can be tried.
+    t.exec(
+        "INSERT INTO staff_profile (user_id, cadre, supervisor_id)
+         SELECT n.id, 'nurse', d.id FROM app_user n, app_user d WHERE n.org_id = $1 AND d.org_id = $1 AND n.username = 'nurse.demo' AND d.username = 'dr.demo'
+         ON CONFLICT (user_id) DO NOTHING",
+        &p![&org],
+    )
+    .await?;
+    t.commit().await
 }
 
 /// Load the ring catalog into the constrained tables, then verify completeness.
@@ -291,6 +359,7 @@ pub async fn seed_all(db: &Db) -> ApiResult<()> {
     seed_clinical_content(db).await?;
     seed_demo_data(db).await?;
     ensure_dev_users(db).await?;
+    seed_hr_demo(db).await?;
     seed_demo_beds(db).await?;
     seed_orderables(db).await?;
     seed_pharmacy_and_prices(db).await?;

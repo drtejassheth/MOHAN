@@ -110,7 +110,7 @@ fn AddCharge(patient_id: String, ondone: EventHandler<()>) -> Element {
         div { class: "inline-form",
             select { value: "{sid}", onchange: move |e| sid.set(e.value()),
                 option { value: "", "Other charge…" }
-                for s in services.read().iter() { option { key: "{s.str_(\"id\")}", value: s.str_("id"), {format!("{} — {}", s.str_("name"), rupees(s.int("pricePaise")))} } }
+                for s in services.read().iter() { option { key: "{s.str_(\"id\")}", value: s.str_("id"), selected: sid().to_string() == s.str_("id"), {format!("{} — {}", s.str_("name"), rupees(s.int("pricePaise")))} } }
             }
             if sid.read().is_empty() {
                 input { class: "grow", placeholder: "Description", value: "{desc}", oninput: move |e| desc.set(e.value()) }
@@ -216,7 +216,7 @@ fn BillView(id: String, ondone: EventHandler<()>) -> Element {
             }
             if manage {
                 div { class: "inline-form",
-                    select { value: "{payer}", onchange: move |e| payer.set(e.value()), for p in ["self", "insurance", "scheme", "free"] { option { key: "{p}", value: "{p}", {match p { "self" => "Self pay", "insurance" => "Insurance", "scheme" => "Govt scheme (e.g. PM-JAY)", _ => "Free" }} } } }
+                    select { value: "{payer}", onchange: move |e| payer.set(e.value()), for p in ["self", "insurance", "scheme", "free"] { option { key: "{p}", value: "{p}", selected: payer().to_string() == p.to_string(), {match p { "self" => "Self pay", "insurance" => "Insurance", "scheme" => "Govt scheme (e.g. PM-JAY)", _ => "Free" }} } } }
                     if payer() == "insurance" || payer() == "scheme" { input { placeholder: "Policy / card no.", value: "{payer_ref}", oninput: move |e| payer_ref.set(e.value()) } }
                     button { class: "btn btn-sm", onclick: move |_| { let id = i1.clone(); let mut d = done2.clone(); let body = json!({ "payer": payer(), "payerRef": payer_ref() }); spawn(async move {
                         if act.run(Some("Payer saved"), api::post(&format!("/v1/bills/{id}/payer"), body)).await.is_some() { d(); } }); }, "Set payer" }
@@ -357,7 +357,7 @@ pub fn PriceList() -> Element {
                     NumField { label: "₹", value: price(), onchange: move |x| price.set(x), min: 0.0 }
                     select { value: "{auto}", onchange: move |e| auto.set(e.value()),
                         option { value: "", "Not automatic" }
-                        for s in ctx.all_subs().into_iter().filter(|s| s.str_("code").starts_with("Med")) { option { key: "{s.str_(\"code\")}", value: s.str_("code"), {format!("Auto on arrival: {}", s.str_("name"))} } }
+                        for s in ctx.all_subs().into_iter().filter(|s| s.str_("code").starts_with("Med")) { option { key: "{s.str_(\"code\")}", value: s.str_("code"), selected: auto().to_string() == s.str_("code"), {format!("Auto on arrival: {}", s.str_("name"))} } }
                     }
                     button { class: "btn btn-sm", disabled: act.busy() || name.read().trim().len() < 2 || price().is_none(), onclick: move |_| {
                         let body = json!({ "code": code(), "name": name(), "category": if cat.read().trim().is_empty() { "Other".to_string() } else { cat() }, "price": price(),

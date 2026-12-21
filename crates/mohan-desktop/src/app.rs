@@ -304,7 +304,7 @@ fn SwitchUser(current: String) -> Element {
     let me = ctx.me.read().clone().unwrap_or_default();
     let display = me["user"].str_("displayName");
     let roles: Vec<String> = me.arr("roles").iter().filter_map(|r| r.as_str().map(String::from)).collect();
-    let role_text = if roles.is_empty() { "no role".to_string() } else { roles.iter().map(|r| human(r)).collect::<Vec<_>>().join(", ") };
+    let role_text = if roles.is_empty() { "no role".to_string() } else { roles.iter().map(|r| human(r).replace("hr ", "HR ")).collect::<Vec<_>>().join(", ") };
     let fac = me["facility"].str_("code");
     let toggle = move |_| {
         let now = !open();
@@ -425,7 +425,7 @@ fn Login() -> Element {
                 label { "Facility"
                     select { value: "{facility}", onchange: move |e| facility.set(e.value()),
                         for f in facilities.read().iter() {
-                            option { key: "{f.str_(\"code\")}", value: f.str_("code"), {format!("{} — {}", f.str_("code"), f.str_("name"))} }
+                            option { key: "{f.str_(\"code\")}", value: f.str_("code"), selected: facility().to_string() == f.str_("code"), {format!("{} — {}", f.str_("code"), f.str_("name"))} }
                         }
                     }
                 }
@@ -472,7 +472,7 @@ fn Shell() -> Element {
     });
     let display = me["user"].str_("displayName");
     let roles: Vec<String> = me.arr("roles").iter().filter_map(|r| r.as_str().map(String::from)).collect();
-    let role_text = if roles.is_empty() { "no role".to_string() } else { roles.iter().map(|r| human(r)).collect::<Vec<_>>().join(", ") };
+    let role_text = if roles.is_empty() { "no role".to_string() } else { roles.iter().map(|r| human(r).replace("hr ", "HR ")).collect::<Vec<_>>().join(", ") };
     let bg = me.arr("breakGlass");
     let rings = ctx.rings.read().clone();
     let open_access = *OPEN_ACCESS.read() == Some(true);
@@ -527,7 +527,7 @@ fn Shell() -> Element {
                     {nav_item(ctx, route == Route::Visits, "⌕", "Find patient", Route::Visits)}
                     {nav_item(ctx, matches!(route, Route::Lists | Route::List(_)), "☰", "Lists", Route::Lists)}
                 }
-                div { class: "nav-section", "Journey" }
+                if crate::journey::Step::ALL.iter().any(|s| !crate::journey::step_tabs(&ctx, *s).is_empty()) { div { class: "nav-section", "Journey" } }
                 for s in crate::journey::Step::ALL {
                     {
                         let tabs = crate::journey::step_tabs(&ctx, s);

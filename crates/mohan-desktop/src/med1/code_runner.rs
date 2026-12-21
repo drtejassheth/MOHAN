@@ -387,7 +387,7 @@ fn BackEntry(onadd: EventHandler<(String, Value, i64, String)>) -> Element {
         div { class: "card inline-form",
             label { "Actual time (mm:ss from start) " input { value: "{at}", placeholder: "03:30", size: 6, oninput: move |e| at.set(e.value()) } }
             label { "Event " select { value: "{kind}", onchange: move |e| kind.set(e.value()),
-                for k in ["drug", "shock", "rhythm_check", "access", "note"] { option { key: "{k}", value: "{k}", {kind_label(k)} } } } }
+                for k in ["drug", "shock", "rhythm_check", "access", "note"] { option { key: "{k}", value: "{k}", selected: kind().to_string() == k.to_string(), {kind_label(k)} } } } }
             label { class: "grow", "Detail " input { value: "{detail}", placeholder: "{hint}", oninput: move |e| detail.set(e.value()) } }
             label { class: "grow", "Why entered late (required) " input { value: "{note}", oninput: move |e| note.set(e.value()) } }
             button { class: "btn", disabled: !ok, onclick: move |_| {

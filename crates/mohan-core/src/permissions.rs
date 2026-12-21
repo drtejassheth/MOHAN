@@ -9,6 +9,8 @@ pub const PERMISSIONS: &[(&str, &str)] = &[
     ("Adm1a:message.send", "Send appointment and follow-up reminders to patients"),
     // Adm1c — rosters and staff credentials
     ("Adm1c:staff.manage", "Keep staff credentials and the duty roster"),
+    ("Adm1c:hr.manage", "Keep staff records, leave, attendance, claims, hiring, appraisals and training"),
+    ("Adm2d:payroll.manage", "Set salaries, run payroll, pay claims and advances, settle final dues"),
     // Adm2 — finance
     ("Adm2a:bill.manage", "Add charges, discounts and set prices on patient bills"),
     ("Adm2b:payment.take", "Take payments and print receipts"),

@@ -106,9 +106,9 @@ fn BookForm(theatres: Vec<String>, date: String, ondone: EventHandler<()>) -> El
             }
             div { class: "inline-form",
                 input { class: "grow", placeholder: "Operation", value: "{procedure}", oninput: move |e| procedure.set(e.value()) }
-                select { value: "{theatre}", onchange: move |e| theatre.set(e.value()), for t in theatres.iter() { option { key: "{t}", value: "{t}", "{t}" } } }
+                select { value: "{theatre}", onchange: move |e| theatre.set(e.value()), for t in theatres.iter() { option { key: "{t}", value: "{t}", selected: theatre().to_string() == t.to_string(), "{t}" } } }
                 input { placeholder: "Surgeon", value: "{surgeon}", oninput: move |e| surgeon.set(e.value()) }
-                select { value: "{anaes}", onchange: move |e| anaes.set(e.value()), for a in ["general", "spinal", "regional", "local", "sedation"] { option { key: "{a}", value: "{a}", "{a}" } } }
+                select { value: "{anaes}", onchange: move |e| anaes.set(e.value()), for a in ["general", "spinal", "regional", "local", "sedation"] { option { key: "{a}", value: "{a}", selected: anaes().to_string() == a.to_string(), "{a}" } } }
             }
             div { class: "inline-form",
                 input { r#type: "datetime-local", value: "{start}", oninput: move |e| start.set(e.value()) }

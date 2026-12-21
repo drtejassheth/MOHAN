@@ -25,8 +25,8 @@ are not code-signed yet, so Windows and macOS ask you to confirm the first time.
 | Path | What |
 | --- | --- |
 | `taxonomy/catalog.json` | The fixed 4×4×4 ring catalog (single source of truth) |
-| `crates/mohan-core` | Shared domain: catalog, permission codes, request schemas, task state machine, clinical rules (triage, GCS, shock, burns TBSA/fluids/sepsis, ACLS prompts, checklists, protocol registry), patient records (sound-alike names, UHID check digit, vital and lab ranges), `validate-taxonomy` tool |
-| `crates/mohan-api` | API server (axum + PostgreSQL): migrations, hash-chained audit, outbox, idempotency, authz, and the modules for arrival, emergency, patients, queues, wards, chart, orders, pharmacy, stock, billing, theatre, forms, staff, reports and FHIR |
+| `crates/mohan-core` | Shared domain: catalog, permission codes, request schemas, task state machine, clinical rules (triage, GCS, shock, burns TBSA/fluids/sepsis, ACLS prompts, checklists, protocol registry), HR rules (leave days, attendance, pay, tax), patient records (sound-alike names, UHID check digit, vital and lab ranges), `validate-taxonomy` tool |
+| `crates/mohan-api` | API server (axum + PostgreSQL): migrations, hash-chained audit, outbox, idempotency, authz, and the modules for arrival, emergency, patients, queues, wards, chart, orders, pharmacy, stock, billing, theatre, forms, staff, HR and payroll, reports and FHIR |
 | `crates/mohan-desktop` | Desktop and browser client (Dioxus): the journey menu, My work, patient page with journey bar, every step's screens |
 | `scripts/build-space.sh` | Builds the browser version for the Hugging Face Space |
 | `packaging/`, `scripts/package-mac.sh`, `.github/workflows/installers.yml` | Windows and Mac installers, the update feed, and the GitHub workflow that builds, tries and publishes them |
@@ -84,6 +84,15 @@ notes, vaccines), lab and radiology orders with results, pharmacy and stores, bi
 roster, reports and FHIR export. Each entry drives what comes after it: a section's visit fee, a test or a
 dispensed medicine goes on the bill; critical vitals or results raise an urgent to-do; diagnoses join the
 problem list; an appointment or a vaccine's next dose queues a reminder.
+
+## Staff: HR and payroll
+
+**Hospital → Staff** holds the whole staff side, with features re-implemented from Frappe HR in MOHAN's own
+code: each person's record and history, leave, attendance with check-in, shifts, expense claims, advances and
+travel, monthly payroll with payslips, hiring, appraisal, training and grievances. It follows the same rule:
+the roster and approved leave fill the attendance sheet, the sheet and approved claims feed the pay run, an
+accepted offer becomes the staff record, and a recorded last day leads to the final settlement. The pay rates
+supplied are examples to be replaced. Details: [docs/13-staff-hr-payroll.md](docs/13-staff-hr-payroll.md).
 
 ## Website
 

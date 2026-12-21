@@ -244,7 +244,7 @@ fn FormDesigner(form: Value, ondone: EventHandler<()>) -> Element {
                 input { class: "grow", placeholder: "Form name", value: "{name}", oninput: move |e| name.set(e.value()) }
                 select { value: "{unit}", onchange: move |e| unit.set(e.value()),
                     option { value: "", "Any section" }
-                    for s in ctx.all_subs() { option { key: "{s.str_(\"code\")}", value: s.str_("code"), {s.str_("name")} } }
+                    for s in ctx.all_subs() { option { key: "{s.str_(\"code\")}", value: s.str_("code"), selected: unit().to_string() == s.str_("code"), {s.str_("name")} } }
                 }
             }
             input { class: "wide", placeholder: "Description (optional)", value: "{desc}", oninput: move |e| desc.set(e.value()) }
@@ -317,7 +317,7 @@ pub fn QuickEntry() -> Element {
                 if count() > 0 { span { class: "badge badge-ok", {format!("{} entered", count())} } } }
             select { value: "{pick}", onchange: move |e| { pick.set(e.value()); answers.set(Map::new()); },
                 option { value: "", "Form…" }
-                for f in forms.read().iter() { option { key: "{f.str_(\"id\")}", value: f.str_("id"), {f.str_("name")} } }
+                for f in forms.read().iter() { option { key: "{f.str_(\"id\")}", value: f.str_("id"), selected: pick().to_string() == f.str_("id"), {f.str_("name")} } }
             }
             if let Some(f) = chosen {
                 if let Some(p) = patient() {

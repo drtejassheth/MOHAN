@@ -125,7 +125,7 @@ fn AdmitRow(r: Value, free: Vec<Value>, can_work: bool, ondone: EventHandler<()>
                 } else {
                     select { value: "{bed}", aria_label: "Bed", onchange: move |e| bed.set(e.value()),
                         option { value: "", "No bed yet" }
-                        for b in free.iter() { option { key: "{b.str_(\"id\")}", value: b.str_("id"), {b.str_("label")} } }
+                        for b in free.iter() { option { key: "{b.str_(\"id\")}", value: b.str_("id"), selected: bed().to_string() == b.str_("id"), {b.str_("label")} } }
                     }
                     button { class: "btn btn-sm btn-primary", disabled: act.busy(), onclick: move |_| { let id = id.clone(); spawn(async move {
                         let mut body = json!({ "expectedVersion": ver });
@@ -158,7 +158,7 @@ fn BedActions(visit_id: String, version: i64, unit: String, free: Vec<Value>, on
                     }); }
                 },
                     option { value: "", "Bed…" }
-                    for b in free.iter() { option { key: "{b.str_(\"id\")}", value: b.str_("id"), {b.str_("label")} } }
+                    for b in free.iter() { option { key: "{b.str_(\"id\")}", value: b.str_("id"), selected: bed().to_string() == b.str_("id"), {b.str_("label")} } }
                 }
             }
             match note() {
@@ -213,10 +213,10 @@ pub fn BedSetup() -> Element {
                 h3 { "Add bed" }
                 div { class: "inline-form",
                     label { "Section " select { value: "{unit}", onchange: move |e| unit.set(e.value()),
-                        for (c, n, dn) in units.iter() { option { key: "{c}", value: "{c}", {format!("{n} ({dn})")} } } } }
+                        for (c, n, dn) in units.iter() { option { key: "{c}", value: "{c}", selected: unit().to_string() == c.to_string(), {format!("{n} ({dn})")} } } } }
                     label { "Label " input { value: "{label}", size: 8, placeholder: "W-10", oninput: move |e| label.set(e.value()) } }
                     label { "Type " select { value: "{ty}", onchange: move |e| ty.set(e.value()),
-                        for t in d.arr("types") { option { key: "{t.str_(\"code\")}", value: t.str_("code"), {t.str_("name")} } } } }
+                        for t in d.arr("types") { option { key: "{t.str_(\"code\")}", value: t.str_("code"), selected: ty().to_string() == t.str_("code"), {t.str_("name")} } } } }
                     label { "Tags " input { value: "{tags}", placeholder: "Oxygen, Isolation", oninput: move |e| tags.set(e.value()) } }
                     crate::med1::common::NumField { label: "Row", value: row(), onchange: move |x| row.set(x), min: 1.0, max: 50.0, step: "1".to_string() }
                     crate::med1::common::NumField { label: "Column", value: col(), onchange: move |x| col.set(x), min: 1.0, max: 50.0, step: "1".to_string() }

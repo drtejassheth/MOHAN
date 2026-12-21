@@ -70,7 +70,7 @@ impl Area {
     pub fn name(self) -> &'static str {
         match self {
             Area::Stores => "Stores",
-            Area::Staff => "Staff and roster",
+            Area::Staff => "Staff",
             Area::It => "IT and audit",
         }
     }
@@ -155,7 +155,19 @@ pub fn area_tabs(ctx: &Ctx, area: Area) -> Vec<(String, String)> {
             add(ctx.has("Adm4c:stock.manage"), "issue", "Issue");
             add(read, "items", "Item list");
         }
-        Area::Staff => add(true, "roster", "Roster"),
+        Area::Staff => {
+            let (hr, pay) = (ctx.has("Adm1c:hr.manage"), ctx.has("Adm2d:payroll.manage"));
+            add(true, "me", "Me");
+            add(hr || pay, "people", "People");
+            add(true, "roster", "Roster");
+            add(true, "leave", "Leave");
+            add(true, "attendance", "Attendance");
+            add(true, "claims", "Claims");
+            add(pay, "payroll", "Payroll");
+            add(true, "hiring", "Hiring");
+            add(true, "appraisal", "Appraisal");
+            add(true, "training", "Training");
+        }
         Area::It => {
             add(true, "access", "Access");
             add(ctx.has("Adm3b:fhir.export"), "integrations", "Integrations");
@@ -216,6 +228,8 @@ pub fn opening_route(ctx: &Ctx) -> Option<Route> {
             "pharmacist" => st(Step::Pharmacy, "dispense"),
             "cashier" => st(Step::Billing, "payments"),
             "storekeeper" => Some(Route::Area(Area::Stores, "stock".into())),
+            "hr_officer" => Some(Route::Area(Area::Staff, "people".into())),
+            "accountant" => Some(Route::Area(Area::Staff, "payroll".into())),
             "sysadmin" => Some(Route::Area(Area::It, "access".into())),
             "auditor" => Some(Route::Reports),
             "clinical_governance" => Some(Route::Forms),
@@ -346,7 +360,16 @@ pub fn AreaPage(area: Area, tab: String) -> Element {
                 (Area::Stores, "purchasing") => rsx! { crate::stock::ReorderScreen {} },
                 (Area::Stores, "issue") => rsx! { crate::stock::IssueForm {} },
                 (Area::Stores, _) => rsx! { crate::screens::ItemsScreen { can_create: has("Adm4a:item.create") } },
-                (Area::Staff, _) => rsx! { crate::admin::StaffScreen {} },
+                (Area::Staff, "people") => rsx! { crate::hr::PeopleScreen {} },
+                (Area::Staff, "roster") => rsx! { crate::admin::StaffScreen {} },
+                (Area::Staff, "leave") => rsx! { crate::hr::LeaveScreen {} },
+                (Area::Staff, "attendance") => rsx! { crate::hr::AttendanceScreen {} },
+                (Area::Staff, "claims") => rsx! { crate::hr_pay::ClaimsScreen {} },
+                (Area::Staff, "payroll") => rsx! { crate::hr_pay::PayrollScreen {} },
+                (Area::Staff, "hiring") => rsx! { crate::hr_talent::HiringScreen {} },
+                (Area::Staff, "appraisal") => rsx! { crate::hr_talent::AppraisalScreen {} },
+                (Area::Staff, "training") => rsx! { crate::hr_talent::TrainingScreen {} },
+                (Area::Staff, _) => rsx! { crate::hr::MeScreen {} },
                 (Area::It, "integrations") => rsx! { crate::admin::IntegrationsScreen {} },
                 (Area::It, "support") => rsx! { crate::screens::OutboxScreen {} },
                 (Area::It, "audit") => rsx! { crate::screens::AuditScreen {} },

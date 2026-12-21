@@ -400,7 +400,7 @@ fn NewTaskForm(origins: Vec<String>, on_created: EventHandler<()>) -> Element {
     let t2 = target.clone();
     rsx! {
         div { class: "inline-form",
-            label { "From " select { value: "{origin}", onchange: move |e| origin.set(e.value()), for o in origins.iter() { option { key: "{o}", value: "{o}", "{o}" } } } }
+            label { "From " select { value: "{origin}", onchange: move |e| origin.set(e.value()), for o in origins.iter() { option { key: "{o}", value: "{o}", selected: origin().to_string() == o.to_string(), "{o}" } } } }
             label { class: "grow", "New task " input { value: "{title}", placeholder: "Request work from {target}", oninput: move |e| { title.set(e.value()); } } }
             label { "Priority " select { value: "{priority}", onchange: move |e| priority.set(e.value()), option { "routine" } option { "urgent" } option { "emergency" } } }
             button { class: "btn btn-primary", disabled: act.busy() || title.read().trim().chars().count() < 3,

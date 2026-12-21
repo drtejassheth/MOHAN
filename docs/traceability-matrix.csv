@@ -33,12 +33,12 @@ REQ-Mnt4c-001,Mnt,Mnt4,Mnt4c,"Group 2 medical locations and Line Isolation Monit
 REQ-Mnt4d-001,Mnt,Mnt4,Mnt4d,"Earthing, thermography, and electrical inspections",5,TBD,,planned,
 REQ-Adm1a-001,Adm,Adm1,Adm1a,"Front office, patient identity, ADT, transport, and mortuary",2,TBD,,planned,
 REQ-Adm1b-001,Adm,Adm1,Adm1b,"MRD, medico-legal, statutory reporting, and accreditation governance",5,TBD,,planned,
-REQ-Adm1c-001,Adm,Adm1,Adm1c,"HR, rostering, credentials, and clinical privileges",5,TBD,,planned,
+REQ-Adm1c-001,Adm,Adm1,Adm1c,"HR, rostering, credentials, and clinical privileges",5,TBD,,partial,"tests/hr.rs staff record, leave, attendance, hiring, appraisal; credentials and roster in tests/clinical.rs; clinical privileges not built (docs/13-staff-hr-payroll.md)"
 REQ-Adm1d-001,Adm,Adm1,Adm1d,"Staff occupational health, exposure incidents, and safety",5,TBD,,planned,
 REQ-Adm2a-001,Adm,Adm2,Adm2a,"Charge capture, tariffs, packages, and itemized billing",2,TBD,,planned,
 REQ-Adm2b-001,Adm,Adm2,Adm2b,"Payments, deposits, settlement, refunds, and receivables",2,TBD,,planned,
 REQ-Adm2c-001,Adm,Adm2,Adm2c,"Insurance, TPAs, pre-authorization, claims, and denials",5,TBD,,planned,
-REQ-Adm2d-001,Adm,Adm2,Adm2d,"Doctor payouts, cost centers, and accounting integration",5,TBD,,planned,
+REQ-Adm2d-001,Adm,Adm2,Adm2d,"Doctor payouts, cost centers, and accounting integration",5,TBD,,partial,"tests/hr.rs claims, payroll run, payslips, final settlement; doctor payouts, cost centres and accounting link not built (docs/13-staff-hr-payroll.md)"
 REQ-Adm3a-001,Adm,Adm3,Adm3a,"Identity, access, SSO, MFA, and break-glass access",1,TBD,Adm3c,partial,auth/break-glass tests; smoke test (docs/01-phase1-foundation.md)
 REQ-Adm3b-001,Adm,Adm3,Adm3b,"Interoperability, health standards, and integration gateways",4,TBD,,planned,
 REQ-Adm3c-001,Adm,Adm3,Adm3c,"Infrastructure, recovery, telemetry, IT assets, and helpdesk",1,TBD,,partial,outbox/task/taxonomy tests; smoke test (docs/01-phase1-foundation.md)
@@ -47,7 +47,7 @@ REQ-Adm4a-001,Adm,Adm4,Adm4a,"Item, vendor, manufacturer, and contract masters",
 REQ-Adm4b-001,Adm,Adm4,Adm4b,"Requisitions, purchasing, goods receipt, and vendor matching",5,TBD,,planned,
 REQ-Adm4c-001,Adm,Adm4,Adm4c,"Stock ledger, batch/expiry control, FEFO, and reconciliation",2,TBD,,planned,
 REQ-Adm4d-001,Adm,Adm4,Adm4d,"Reservation, issue, consumption, returns, and charge linkage",2,TBD,,planned,
-REQ-Edu1a-001,Edu,Edu1,Edu1a,"CME and mandatory staff training programs",6,TBD,,planned,
+REQ-Edu1a-001,Edu,Edu1,Edu1a,"CME and mandatory staff training programs",6,TBD,,partial,"tests/hr.rs training sessions, attendance, results, ratings; CME credit points not built (docs/13-staff-hr-payroll.md)"
 REQ-Edu1b-001,Edu,Edu1,Edu1b,"Competency assessment, certification, and renewal",6,TBD,,planned,
 REQ-Edu1c-001,Edu,Edu1,Edu1c,"Residency rotations, supervision, and procedure logbooks",6,TBD,,planned,
 REQ-Edu1d-001,Edu,Edu1,Edu1d,"M&M conferences, grand rounds, and academic case libraries",6,TBD,,planned,

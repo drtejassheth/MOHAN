@@ -22,6 +22,7 @@ The full MOHAN app running in your browser: the same screens as the desktop app,
 
 - **Emergency:** one-step patient arrival, ED board, triage, trauma and massive transfusion, burns (TBSA, fluids, sepsis), cardiac-arrest code runner, disposition.
 - **RADHA records:** open a patient's `.radha` share file, review, correct and send it back.
+- **Staff:** leave, attendance, expense claims, payroll, hiring, appraisal and training.
 - **Four process rings** (Medical, Maintenance, Administration, Education) with cross-ring tasks, audit trail, emergency (break-glass) access and protocol approvals.
 
 **Your data stays in your browser.** Everything is stored in this browser's own database. Nothing is uploaded to this Space, and nobody else sees it. Another browser or device starts with a fresh synthetic hospital; clearing this site's data resets it.

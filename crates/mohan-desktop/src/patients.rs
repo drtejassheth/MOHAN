@@ -514,7 +514,7 @@ fn PatientLists(patient_id: String, lists: Vec<Value>, ondone: EventHandler<()>)
                 div { class: "inline-form",
                     select { value: "{pick}", onchange: move |e| pick.set(e.value()),
                         option { value: "", "Add to list…" }
-                        for l in others.iter() { option { key: "{l.str_(\"id\")}", value: l.str_("id"), {l.str_("name")} } }
+                        for l in others.iter() { option { key: "{l.str_(\"id\")}", value: l.str_("id"), selected: pick().to_string() == l.str_("id"), {l.str_("name")} } }
                     }
                     button { class: "btn btn-sm", disabled: pick.read().is_empty() || act.busy(), onclick: move |_| { let (lid, pid) = (pick(), patient_id.clone()); spawn(async move {
                         if act.run(Some("Added"), api::post(&format!("/v1/lists/{lid}/members"), json!({ "patientId": pid }))).await.is_some() { pick.set(String::new()); ondone.call(()); }

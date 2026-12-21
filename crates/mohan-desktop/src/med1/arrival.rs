@@ -302,7 +302,7 @@ pub fn ArrivalForm() -> Element {
                             label { class: "grow", "Complaint "
                                 input { value: "{complaint}", placeholder: if pres == "trauma" { "e.g. RTA — two-wheeler vs truck" } else { "e.g. chest pain for 2 hours" }, oninput: move |e| complaint.set(e.value()) } }
                             label { "Via " select { value: "{mode}", onchange: move |e| mode.set(e.value()),
-                                for x in ["walk_in", "ambulance", "police", "referred", "other"] { option { key: "{x}", value: "{x}", {human(x)} } } } }
+                                for x in ["walk_in", "ambulance", "police", "referred", "other"] { option { key: "{x}", value: "{x}", selected: mode().to_string() == x.to_string(), {human(x)} } } } }
                         }
                         if is_ed { div { class: "inline-form",
                             label { class: "check", input { r#type: "checkbox", checked: mlc, onchange: move |e| mlc_choice.set(Some(e.checked())) } " MLC" }

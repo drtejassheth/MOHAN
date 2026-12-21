@@ -494,9 +494,9 @@ fn TraumaPanel(b: Value, reload: EventHandler<()>) -> Element {
                             if let Some(lt) = &last { span { class: "small muted", title: "Pre-filled from the last assessment — re-assess", {format!(" · from {}", short_time(lt.ostr("recordedAt").as_deref()))} } }
                         }
                         div { class: "inline-form",
-                            label { "Eye " select { value: "{e}", onchange: move |x| e.set(x.value()), option { value: "", "— select —" } for (n, lbl) in GCS_EYE.iter() { option { key: "{n}", value: "{n}", "{n} {lbl}" } } option { value: "NT", "NT non-testable" } } }
-                            label { "Verbal " select { value: "{v}", onchange: move |x| v.set(x.value()), option { value: "", "— select —" } for (n, lbl) in verbal.iter() { option { key: "{n}", value: "{n}", "{n} {lbl}" } } option { value: "NT", "NT non-testable" } } }
-                            label { "Motor " select { value: "{m}", onchange: move |x| m.set(x.value()), option { value: "", "— select —" } for (n, lbl) in GCS_MOTOR.iter() { option { key: "{n}", value: "{n}", "{n} {lbl}" } } option { value: "NT", "NT non-testable" } } }
+                            label { "Eye " select { value: "{e}", onchange: move |x| e.set(x.value()), option { value: "", "— select —" } for (n, lbl) in GCS_EYE.iter() { option { key: "{n}", value: "{n}", selected: e().to_string() == n.to_string(), "{n} {lbl}" } } option { value: "NT", "NT non-testable" } } }
+                            label { "Verbal " select { value: "{v}", onchange: move |x| v.set(x.value()), option { value: "", "— select —" } for (n, lbl) in verbal.iter() { option { key: "{n}", value: "{n}", selected: v().to_string() == n.to_string(), "{n} {lbl}" } } option { value: "NT", "NT non-testable" } } }
+                            label { "Motor " select { value: "{m}", onchange: move |x| m.set(x.value()), option { value: "", "— select —" } for (n, lbl) in GCS_MOTOR.iter() { option { key: "{n}", value: "{n}", selected: m().to_string() == n.to_string(), "{n} {lbl}" } } option { value: "NT", "NT non-testable" } } }
                             label { class: "check", input { r#type: "checkbox", checked: under4(), onchange: move |x| under4.set(x.checked()) } " Child <4 y (modified verbal)" }
                         }
                     }
@@ -671,7 +671,7 @@ fn FlowPanel(b: Value, reload: EventHandler<()>) -> Element {
                         button { class: "btn", disabled: act.busy() || area() == cur_area, onclick: move |_| mv(json!({ "area": area() }), "Moved", i1.clone()), "Move" }
                         label { "Doctor " select { value: "{doc}", onchange: move |x| doc.set(x.value()),
                             option { value: "", "unassigned" }
-                            for c in clin.read().iter() { option { key: "{c.str_(\"id\")}", value: c.str_("id"), {c.str_("name")} } } } }
+                            for c in clin.read().iter() { option { key: "{c.str_(\"id\")}", value: c.str_("id"), selected: doc().to_string() == c.str_("id"), {c.str_("name")} } } } }
                         button { class: "btn", disabled: act.busy() || doc() == cur_doc,
                             onclick: move |_| mv(json!({ "assignedDoctorId": if doc().is_empty() { Value::Null } else { json!(doc()) } }), "Doctor assigned", i2.clone()), "Assign" }
                     }
@@ -693,11 +693,11 @@ fn FlowPanel(b: Value, reload: EventHandler<()>) -> Element {
                 } else if ctx.has("Med1a:disposition.record") && status != "departed" {
                     div { class: "inline-form",
                         label { "Decision " select { value: "{disp}", onchange: move |x| disp.set(x.value()),
-                            for d in ["admit", "to_ot", "transfer_out", "discharge", "lama", "absconded", "death"] { option { key: "{d}", value: "{d}", {human(d)} } } } }
+                            for d in ["admit", "to_ot", "transfer_out", "discharge", "lama", "absconded", "death"] { option { key: "{d}", value: "{d}", selected: disp().to_string() == d.to_string(), {human(d)} } } } }
                         if disp() == "admit" {
                             label { "Admit to " select { value: "{admit_to}", onchange: move |x| admit_to.set(x.value()),
                                 for (c, n) in ctx.all_subs().iter().filter(|s| s.str_("code").starts_with("Med3")).map(|s| (s.str_("code"), s.str_("name"))) {
-                                    option { key: "{c}", value: "{c}", "{n}" } } } }
+                                    option { key: "{c}", value: "{c}", selected: admit_to().to_string() == c.to_string(), "{n}" } } } }
                         }
                         label { class: "grow", "Note " input { value: "{note}", oninput: move |x| note.set(x.value()) } }
                         button { class: "btn btn-primary", disabled: act.busy() || note.read().trim().chars().count() < 3, onclick: move |_| { let id = i5.clone(); spawn(async move {

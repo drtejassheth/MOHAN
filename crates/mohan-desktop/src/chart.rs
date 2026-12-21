@@ -294,8 +294,8 @@ fn Allergies(id: String, items: Vec<Value>, can_write: bool, ondone: EventHandle
             form: rsx! {
                 div { class: "inline-form",
                     input { class: "grow", placeholder: "Allergen (e.g. Penicillin)", value: "{allergen}", oninput: move |e| allergen.set(e.value()) }
-                    select { value: "{kind}", onchange: move |e| kind.set(e.value()), for k in ["drug", "food", "environment", "other"] { option { key: "{k}", value: "{k}", "{k}" } } }
-                    select { value: "{sev}", onchange: move |e| sev.set(e.value()), for k in ["mild", "moderate", "severe"] { option { key: "{k}", value: "{k}", "{k}" } } }
+                    select { value: "{kind}", onchange: move |e| kind.set(e.value()), for k in ["drug", "food", "environment", "other"] { option { key: "{k}", value: "{k}", selected: kind().to_string() == k.to_string(), "{k}" } } }
+                    select { value: "{sev}", onchange: move |e| sev.set(e.value()), for k in ["mild", "moderate", "severe"] { option { key: "{k}", value: "{k}", selected: sev().to_string() == k.to_string(), "{k}" } } }
                     input { placeholder: "Reaction", value: "{reaction}", oninput: move |e| reaction.set(e.value()) }
                     button { class: "btn btn-primary btn-sm", disabled: allergen.read().trim().len() < 2 || act.busy(), onclick: save, "Add" }
                     ActStatus { act }
@@ -392,7 +392,7 @@ fn Alerts(id: String, items: Vec<Value>, can_write: bool, ondone: EventHandler<(
             form: rsx! {
                 div { class: "inline-form",
                     select { value: "{kind}", onchange: move |e| kind.set(e.value()),
-                        for (k, l) in FLAG_LABELS.iter().filter(|(k, _)| *k != "allergy" && *k != "mlc") { option { key: "{k}", value: "{k}", "{l}" } } }
+                        for (k, l) in FLAG_LABELS.iter().filter(|(k, _)| *k != "allergy" && *k != "mlc") { option { key: "{k}", value: "{k}", selected: kind().to_string() == k.to_string(), "{l}" } } }
                     input { class: "grow", placeholder: "Note", value: "{note}", oninput: move |e| note.set(e.value()) }
                     button { class: "btn btn-primary btn-sm", disabled: act.busy(), onclick: save, "Raise" }
                     ActStatus { act }
@@ -549,9 +549,9 @@ fn Reactions(id: String, items: Vec<Value>, can_write: bool, ondone: EventHandle
                 div { class: "inline-form",
                     input { placeholder: "Medicine", value: "{drug}", oninput: move |e| drug.set(e.value()) }
                     input { class: "grow", placeholder: "Reaction", value: "{reaction}", oninput: move |e| reaction.set(e.value()) }
-                    select { value: "{sev}", onchange: move |e| sev.set(e.value()), for k in ["mild", "moderate", "severe", "life_threatening"] { option { key: "{k}", value: "{k}", {human(k)} } } }
-                    select { value: "{action}", onchange: move |e| action.set(e.value()), for k in ["none", "dose_reduced", "stopped", "treated"] { option { key: "{k}", value: "{k}", {human(k)} } } }
-                    select { value: "{outcome}", onchange: move |e| outcome.set(e.value()), for k in ["recovered", "recovering", "not_recovered", "fatal", "unknown"] { option { key: "{k}", value: "{k}", {human(k)} } } }
+                    select { value: "{sev}", onchange: move |e| sev.set(e.value()), for k in ["mild", "moderate", "severe", "life_threatening"] { option { key: "{k}", value: "{k}", selected: sev().to_string() == k.to_string(), {human(k)} } } }
+                    select { value: "{action}", onchange: move |e| action.set(e.value()), for k in ["none", "dose_reduced", "stopped", "treated"] { option { key: "{k}", value: "{k}", selected: action().to_string() == k.to_string(), {human(k)} } } }
+                    select { value: "{outcome}", onchange: move |e| outcome.set(e.value()), for k in ["recovered", "recovering", "not_recovered", "fatal", "unknown"] { option { key: "{k}", value: "{k}", selected: outcome().to_string() == k.to_string(), {human(k)} } } }
                     button { class: "btn btn-primary btn-sm", disabled: drug.read().trim().len() < 2 || reaction.read().trim().len() < 3 || act.busy(), onclick: save, "Report" }
                     ActStatus { act }
                 }

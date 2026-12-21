@@ -71,7 +71,7 @@ pub fn AppointmentsPage() -> Element {
                     }
                     label { "Section " select { value: "{unit}", onchange: move |e| unit.set(e.value()),
                         option { value: "", "All" }
-                        for (c, n, dn) in units.iter() { option { key: "{c}", value: "{c}", {format!("{n} ({dn})")} } } } }
+                        for (c, n, dn) in units.iter() { option { key: "{c}", value: "{c}", selected: unit().to_string() == c.to_string(), {format!("{n} ({dn})")} } } } }
                     span { class: "spacer" }
                     if can_manage { button { class: "btn btn-primary", onclick: move |_| booking.toggle(), if booking() { "Close" } else { "+ Book" } } }
                 }
@@ -244,13 +244,13 @@ fn BookForm(date: chrono::NaiveDate, ondone: EventHandler<chrono::NaiveDate>) ->
             }
             div { class: "inline-form",
                 label { "Section " select { value: "{unit}", onchange: move |e| unit.set(e.value()),
-                    for (c, n, dn) in units.iter() { option { key: "{c}", value: "{c}", {format!("{n} ({dn})")} } } } }
+                    for (c, n, dn) in units.iter() { option { key: "{c}", value: "{c}", selected: unit().to_string() == c.to_string(), {format!("{n} ({dn})")} } } } }
                 label { "Doctor " select { value: "{doctor}", onchange: move |e| doctor.set(e.value()),
                     option { value: "", "Any" }
-                    for d in doctors.read().iter() { option { key: "{d.str_(\"id\")}", value: d.str_("id"), {d.str_("name")} } } } }
+                    for d in doctors.read().iter() { option { key: "{d.str_(\"id\")}", value: d.str_("id"), selected: doctor().to_string() == d.str_("id"), {d.str_("name")} } } } }
                 label { "When " input { r#type: "datetime-local", value: "{when}", oninput: move |e| when.set(e.value()) } }
                 label { "Length " select { value: "{duration}", onchange: move |e| duration.set(e.value().parse().unwrap_or(15)),
-                    for m in [10, 15, 20, 30, 45, 60] { option { key: "{m}", value: "{m}", {format!("{m} min")} } } } }
+                    for m in [10, 15, 20, 30, 45, 60] { option { key: "{m}", value: "{m}", selected: duration().to_string() == m.to_string(), {format!("{m} min")} } } } }
                 label { class: "grow", "Reason " input { value: "{reason}", oninput: move |e| reason.set(e.value()) } }
                 button { class: "btn btn-primary", disabled: act.busy() || patient.read().is_none(), onclick: book, "Book" }
                 ActStatus { act }

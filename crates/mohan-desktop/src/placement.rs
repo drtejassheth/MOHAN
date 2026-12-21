@@ -54,7 +54,7 @@ pub fn SendTo(visit_id: String, version: i64, current: String, ondone: EventHand
                                 for s in d.arr("subdivisions") {
                                     {
                                         let sc = s.str_("code");
-                                        rsx! { option { key: "{sc}", value: "{sc}", disabled: sc == cur, {s.str_("name")} } }
+                                        rsx! { option { key: "{sc}", value: "{sc}", selected: to().to_string() == sc.to_string(), disabled: sc == cur, {s.str_("name")} } }
                                     }
                                 }
                             }

@@ -11,7 +11,7 @@ use dioxus::prelude::*;
 use mohan_core::records::rupees;
 use serde_json::{Value, json};
 
-// ---------------- Staff and roster (Adm1c) ----------------
+// ---------------- Staff: Roster tab (Adm1c) ----------------
 
 #[component]
 pub fn StaffScreen() -> Element {
@@ -77,7 +77,7 @@ fn ProfileForm(s: Value, staff: Vec<Value>, ondone: EventHandler<()>) -> Element
         div { class: "edit-details",
             h4 { {format!("Credentials · {}", s.str_("displayName"))} }
             div { class: "inline-form",
-                select { value: "{cadre}", onchange: move |e| cadre.set(e.value()), for c in ["doctor", "nurse", "technician", "pharmacist", "admin", "support", "other"] { option { key: "{c}", value: "{c}", "{c}" } } }
+                select { value: "{cadre}", onchange: move |e| cadre.set(e.value()), for c in ["doctor", "nurse", "technician", "pharmacist", "admin", "support", "other"] { option { key: "{c}", value: "{c}", selected: cadre().to_string() == c.to_string(), "{c}" } } }
                 input { placeholder: "Specialty", value: "{specialty}", oninput: move |e| specialty.set(e.value()) }
                 input { class: "grow", placeholder: "Qualification", value: "{qual}", oninput: move |e| qual.set(e.value()) }
             }
@@ -88,7 +88,7 @@ fn ProfileForm(s: Value, staff: Vec<Value>, ondone: EventHandler<()>) -> Element
                 input { placeholder: "Phone", size: 12, value: "{phone}", oninput: move |e| phone.set(e.value()) }
                 select { value: "{sup}", onchange: move |e| sup.set(e.value()),
                     option { value: "", "No supervisor" }
-                    for x in staff.iter().filter(|x| x.str_("id") != id) { option { key: "{x.str_(\"id\")}", value: x.str_("id"), {x.str_("displayName")} } }
+                    for x in staff.iter().filter(|x| x.str_("id") != id) { option { key: "{x.str_(\"id\")}", value: x.str_("id"), selected: sup().to_string() == x.str_("id"), {x.str_("displayName")} } }
                 }
             }
             div { class: "actions",
@@ -144,7 +144,7 @@ fn Roster(staff: Vec<Value>) -> Element {
                     if manage {
                         select { value: "{unit}", onchange: move |e| unit.set(e.value()),
                             option { value: "", "Any section" }
-                            for s in ctx.all_subs() { option { key: "{s.str_(\"code\")}", value: s.str_("code"), {s.str_("name")} } }
+                            for s in ctx.all_subs() { option { key: "{s.str_(\"code\")}", value: s.str_("code"), selected: unit().to_string() == s.str_("code"), {s.str_("name")} } }
                         }
                     }
                     ActStatus { act }
@@ -214,7 +214,7 @@ pub fn UsersScreen() -> Element {
                 input { class: "grow", placeholder: "Full name", value: "{dname}", oninput: move |e| dname.set(e.value()) }
                 select { value: "{role}", onchange: move |e| role.set(e.value()),
                     option { value: "", "Role…" }
-                    for r in role_list.iter() { option { key: "{r.str_(\"code\")}", value: r.str_("code"), {r.str_("name")} } }
+                    for r in role_list.iter() { option { key: "{r.str_(\"code\")}", value: r.str_("code"), selected: role().to_string() == r.str_("code"), {r.str_("name")} } }
                 }
                 button { class: "btn btn-primary btn-sm", disabled: act.busy() || uname.read().len() < 3 || dname.read().trim().len() < 3 || role.read().is_empty(), onclick: move |_| {
                     let body = json!({ "username": uname(), "displayName": dname.read().trim(), "roles": [role()] });
@@ -547,13 +547,13 @@ fn Cohort() -> Element {
         div { class: "card",
             h3 { "Find patients " Info { text: "Every criterion given must match. Dates above set the period for 'seen in' and 'abnormal result'.".to_string() } }
             div { class: "inline-form",
-                select { value: "{sex}", onchange: move |e| sex.set(e.value()), option { value: "", "Any sex" } for s in ["female", "male", "other"] { option { key: "{s}", value: "{s}", "{s}" } } }
+                select { value: "{sex}", onchange: move |e| sex.set(e.value()), option { value: "", "Any sex" } for s in ["female", "male", "other"] { option { key: "{s}", value: "{s}", selected: sex().to_string() == s.to_string(), "{s}" } } }
                 NumField { label: "Age from", value: amin(), onchange: move |x| amin.set(x), min: 0.0 }
                 NumField { label: "to", value: amax(), onchange: move |x| amax.set(x), min: 0.0 }
                 input { placeholder: "Problem contains… (e.g. diabetes)", value: "{cond}", oninput: move |e| cond.set(e.value()) }
                 input { placeholder: "Abnormal test code (e.g. HBA1C)", size: 14, value: "{test}", oninput: move |e| test.set(e.value().to_uppercase()) }
                 select { value: "{unit}", onchange: move |e| unit.set(e.value()), option { value: "", "Seen anywhere" }
-                    for s in ctx.all_subs().into_iter().filter(|s| s.str_("code").starts_with("Med")) { option { key: "{s.str_(\"code\")}", value: s.str_("code"), {format!("Seen in {}", s.str_("name"))} } } }
+                    for s in ctx.all_subs().into_iter().filter(|s| s.str_("code").starts_with("Med")) { option { key: "{s.str_(\"code\")}", value: s.str_("code"), selected: unit().to_string() == s.str_("code"), {format!("Seen in {}", s.str_("name"))} } } }
                 label { class: "check", input { r#type: "checkbox", checked: allergy(), onchange: move |e| allergy.set(e.checked()) } " has an allergy" }
                 label { class: "check", input { r#type: "checkbox", checked: inside(), onchange: move |e| inside.set(e.checked()) } " in hospital now" }
                 button { class: "btn btn-primary btn-sm", disabled: act.busy(), onclick: move |_| run(false), "Find" }

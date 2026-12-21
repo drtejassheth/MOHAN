@@ -225,7 +225,7 @@ pub fn IssueForm() -> Element {
                 NumField { label: "Qty", value: qty(), onchange: move |x| qty.set(x), min: 0.01 }
                 select { value: "{unit}", onchange: move |e| unit.set(e.value()),
                     option { value: "", "To section…" }
-                    for s in ctx.all_subs() { option { key: "{s.str_(\"code\")}", value: s.str_("code"), {s.str_("name")} } }
+                    for s in ctx.all_subs() { option { key: "{s.str_(\"code\")}", value: s.str_("code"), selected: unit().to_string() == s.str_("code"), {s.str_("name")} } }
                 }
                 button { class: "btn btn-primary btn-sm", disabled: act.busy() || item.read().is_empty() || unit.read().is_empty() || qty().is_none(), onclick: move |_| {
                     let body = json!({ "itemId": item(), "qty": qty(), "unitCode": unit() });

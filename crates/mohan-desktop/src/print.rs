@@ -82,6 +82,20 @@ pub fn render(kind: &str, d: &Value) -> String {
                  <tr><th colspan='3' class='r'>Balance</th><th class='r'>{}</th></tr></table><p class='muted'>SYNTHETIC TEST DATA — not a tax invoice</p>",
                 esc(&b.str_("billNo")), esc(&b.str_("patientLabel")), esc(&b.str_("uhid")), esc(&b.str_("payer")), rupees(b.int("net")), rupees(b.int("balance"))))
         }
+        "payslip" => {
+            let rows = |kind: &str| -> String {
+                d.arr("lines").iter().filter(|l| l.str_("kind") == kind).map(|l| format!("<tr><td>{}</td><td class='r'>{}</td></tr>", esc(&l.str_("name")), rupees(l.int("amount")))).collect()
+            };
+            let notes: String = d.arr("notes").iter().filter_map(|n| n.as_str().map(|t| format!("<div class='muted'>{}</div>", esc(t)))).collect();
+            page("Payslip", "A5", &format!(
+                "<div class='big'>Payslip · {}</div><div>{} · {} · {}</div><div class='muted'>Paid for {} of {} days · {}</div>
+                 <table><tr><th>Earnings</th><th class='r'>Amount</th></tr>{}<tr><th>Gross</th><th class='r'>{}</th></tr></table>
+                 <table style='margin-top:8px'><tr><th>Deductions</th><th class='r'>Amount</th></tr>{}<tr><th>Total deductions</th><th class='r'>{}</th></tr></table>
+                 <p class='big'>Net pay {}</p>{notes}<p class='muted'>SYNTHETIC TEST DATA</p>",
+                esc(&d.str_("month")), esc(&d.str_("name")), esc(&d.str_("employeeNo")), esc(&d.str_("designation")),
+                d.num("paidDays").unwrap_or(0.0), d.num("monthDays").unwrap_or(0.0), esc(&d.str_("payMode")),
+                rows("earning"), rupees(d.int("gross")), rows("deduction"), rupees(d.int("deductions")), rupees(d.int("net"))))
+        }
         _ => page("Print", "A5", &format!("<pre>{}</pre>", esc(&d.to_string()))),
     }
 }

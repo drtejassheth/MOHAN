@@ -170,6 +170,10 @@ pub fn build_app_with(db: Db, open_access: bool) -> Router {
         .merge(modules::forms::routes())
         .merge(modules::messages::routes())
         .merge(modules::staff::routes())
+        .merge(modules::hr_people::routes())
+        .merge(modules::hr_leave::routes())
+        .merge(modules::hr_pay::routes())
+        .merge(modules::hr_talent::routes())
         .merge(modules::reports::routes())
         .merge(modules::fhir::routes())
         .fallback(|| async { ApiError::not_found("Route") });
