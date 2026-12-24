@@ -55,7 +55,8 @@ cat > "$CHECK" <<'EOF'
 import json, os, sys, urllib.error, urllib.request, uuid
 
 SERVER = "http://127.0.0.1:4310"
-PAGES = ["/v1/me", "/v1/catalog", "/v1/visits/active", "/v1/ed/board", "/v1/bills", "/v1/hr/me"]
+PAGES = ["/v1/me", "/v1/catalog", "/v1/visits/active", "/v1/ed/board", "/v1/bills", "/v1/hr/me",
+         "/v1/hospital", "/v1/registers", "/v1/pharmacy/prescriptions"]
 
 
 def version(text):
@@ -133,6 +134,11 @@ def after(patient):
         if status != 200:
             sys.exit(f"{path} answered HTTP {status}: {body}")
     print("pages answer:", " ".join(PAGES))
+    # The medicine list is put into the database by the program; a database made by an older one must get it too.
+    status, body = call("GET", "/v1/rx/compositions?q=paracetamol", token)
+    if status != 200 or not body.get("compositions"):
+        sys.exit(f"the medicine list is empty after the update (HTTP {status}: {body})")
+    print("medicine list loaded:", len(body["compositions"]), "matches for paracetamol")
     status, body = call("GET", "/v1/health")
     if status != 200 or body.get("status") != "ok" or not body.get("database", {}).get("ok"):
         sys.exit(f"the server is not healthy after the update: {body}")

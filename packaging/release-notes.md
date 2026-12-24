@@ -6,6 +6,6 @@
 
 The first start prepares the database: it takes a minute and needs the internet once.
 
-This is a **test version** with made-up patients. It is not for patient care.
+MOHAN opens as a **demonstration** with made-up patients and no password. A real hospital is set up from the banner at the top and then signs in with passwords. MOHAN is **not clinically validated or certified** and works on one computer: check it yourself before relying on it for patient care.
 
 The other files (`…-mac.zip`, `latest.json`, `SHA256SUMS.txt`) are for MOHAN's built-in updater; you do not need to download them.
