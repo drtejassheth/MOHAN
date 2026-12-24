@@ -125,6 +125,10 @@ and before tagging.
   the Updates page and automatic download were walked through in the packaged app.
 - A real update on a Mac, with `scripts/test-mac-update.sh`: the published 0.4.0 updated itself to 0.5.0; the
   patient registered in 0.4.0 was kept and the 0.4.0 database took the new migration.
+- For 0.6.0 the real update was run by the GitHub workflow on its Mac, not on this machine: the published 0.5.0
+  updated itself to 0.6.0, the patient registered in 0.5.0 was kept, the database took migrations 017 to 020,
+  and the medicine list was loaded. The first try failed because the test's local feed was slow to answer;
+  the test now waits for it.
 - The Windows installer and the universal (Apple Silicon + Intel) Mac build are built and tried by the
   GitHub workflow on every release. The Mac runner is Apple Silicon, so the Intel half is built and asked
   for its version there, but not used at length.

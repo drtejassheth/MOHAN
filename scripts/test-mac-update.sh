@@ -210,7 +210,8 @@ python3 "$ROOT/packaging/make-feed.py" "$VERSION" "$WORK/feed" "$ROOT/packaging/
 (cd "$WORK/feed" && exec python3 -m http.server 8799 --bind 127.0.0.1 >"$WORK/feed.log" 2>&1) &
 FEED_PID=$!
 export MOHAN_UPDATE_URL="http://127.0.0.1:8799"
-wait_feed 30 || fail "the local update feed did not start"
+# On GitHub's Mac this feed has taken over half a minute to answer, so it gets two minutes.
+wait_feed 120 || fail "the local update feed did not start"
 "$APP/Contents/MacOS/MOHAN" --update || fail "--update reported a problem"
 wait_health 240 || fail "the updated app did not start"
 GOT="$("$APP/Contents/MacOS/MOHAN" --version)"
