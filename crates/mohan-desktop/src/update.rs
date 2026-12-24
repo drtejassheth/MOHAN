@@ -134,10 +134,16 @@ fn client() -> Result<reqwest::Client, String> {
         .map_err(|e| e.to_string())
 }
 
+/// The plain message for the screen. The cause goes to the error stream, where `MOHAN --update` shows it.
+fn unreachable(e: reqwest::Error) -> String {
+    eprintln!("update: {e:?}");
+    "Could not reach the update server".to_string()
+}
+
 async fn fetch_release() -> Result<Option<Release>, String> {
     let Some((key, ext)) = platform_key() else { return Err("There is no installer for this system".into()) };
     let url = format!("{}/latest.json", base()?);
-    let resp = client()?.get(&url).send().await.map_err(|_| "Could not reach the update server".to_string())?;
+    let resp = client()?.get(&url).send().await.map_err(unreachable)?;
     if resp.status() == reqwest::StatusCode::NOT_FOUND {
         return Ok(None); // nothing published yet
     }
@@ -199,7 +205,7 @@ async fn fetch_file(rel: &Release, mut progress: impl FnMut(u8)) -> Result<(), S
     let dir = updates_dir();
     let part = dir.join(format!("{}.part", rel.file));
     let url = format!("{}/{}", base()?, rel.file);
-    let mut resp = client()?.get(&url).send().await.map_err(|_| "Could not reach the update server".to_string())?;
+    let mut resp = client()?.get(&url).send().await.map_err(unreachable)?;
     if !resp.status().is_success() {
         return Err(format!("The download answered {}", resp.status().as_u16()));
     }

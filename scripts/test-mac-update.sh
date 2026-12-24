@@ -36,11 +36,14 @@ say() { printf '\n== %s\n' "$1"; }
 fail() {
   printf '\nFAILED: %s\n' "$1" >&2
   [ -f "$MOHAN_DATA_DIR/logs/server.log" ] && { echo "--- server log"; tail -30 "$MOHAN_DATA_DIR/logs/server.log"; }
+  [ -f "$WORK/feed.log" ] && { echo "--- update feed log"; tail -20 "$WORK/feed.log"; }
   exit 1
 }
 app_pids() { pgrep -f "$APP/Contents/MacOS/MOHAN" || true; }
 server_running() { pgrep -f "$APP/Contents/MacOS/mohan-server" >/dev/null || pgrep -f "$MOHAN_DATA_DIR/postgres" >/dev/null; }
 wait_health() { i=0; until curl -sf --max-time 3 "$HEALTH" >/dev/null; do i=$((i+1)); [ "$i" -lt "$1" ] || return 1; sleep 1; done; }
+# The local update feed answers (a fixed pause is not enough on a busy machine).
+wait_feed() { i=0; until curl -sf --max-time 3 "$MOHAN_UPDATE_URL/latest.json" >/dev/null; do i=$((i+1)); [ "$i" -lt "$1" ] || return 1; sleep 1; done; }
 wait_stopped() { i=0; while server_running || curl -sf --max-time 1 "$HEALTH" >/dev/null; do i=$((i+1)); [ "$i" -lt "$1" ] || return 1; sleep 1; done; }
 cleanup() {
   for p in $(app_pids); do kill "$p" 2>/dev/null || true; done
@@ -204,10 +207,10 @@ say "4. Update: offer version $VERSION from a local feed"
 mkdir -p "$WORK/feed"
 cp "$NEW_ZIP" "$WORK/feed/"
 python3 "$ROOT/packaging/make-feed.py" "$VERSION" "$WORK/feed" "$ROOT/packaging/whats-new.md" > "$WORK/feed/latest.json"
-(cd "$WORK/feed" && exec python3 -m http.server 8799 --bind 127.0.0.1 >/dev/null 2>&1) &
+(cd "$WORK/feed" && exec python3 -m http.server 8799 --bind 127.0.0.1 >"$WORK/feed.log" 2>&1) &
 FEED_PID=$!
-sleep 1
 export MOHAN_UPDATE_URL="http://127.0.0.1:8799"
+wait_feed 30 || fail "the local update feed did not start"
 "$APP/Contents/MacOS/MOHAN" --update || fail "--update reported a problem"
 wait_health 240 || fail "the updated app did not start"
 GOT="$("$APP/Contents/MacOS/MOHAN" --version)"
