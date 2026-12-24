@@ -1,6 +1,7 @@
 name: Installers
 
 # Builds the Windows and Mac installers and tries each one: install, start, update, uninstall.
+# On the Mac it also updates the last published version to the new one and checks the data came along.
 #
 #  - Push a tag such as v0.4.0 (the version in Cargo.toml): after both builds pass, a GitHub Release is
 #    published with the installers and the update feed (latest.json) that installed copies of MOHAN read.
@@ -70,6 +71,10 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}   # the first start downloads PostgreSQL from GitHub
         run: sh scripts/test-mac-app.sh dist
+      - name: Try a real update - from the last published version to this one
+        env:
+          GITHUB_TOKEN: ${{ github.token }}   # reads the list of published versions; the first start downloads PostgreSQL
+        run: sh scripts/test-mac-update.sh dist
       - uses: actions/upload-artifact@v7
         with:
           name: mac

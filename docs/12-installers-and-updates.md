@@ -81,8 +81,11 @@ and a Mac one needs a Mac:
 2. Commit, then tag and push: `git tag v0.4.0 && git push origin main v0.4.0`.
 3. The workflow builds both installers, **tries each one** (install, start, check the server answers, close
    and check the server stops, self-update from a local feed, refuse a damaged download, and on Windows
-   uninstall), and only then publishes the release with the installers, `latest.json` and `SHA256SUMS.txt`.
-   Installed copies with automatic updates on pick the new version up from there.
+   uninstall). On the Mac it also does a **real update**: it installs the last published version, registers
+   a patient, lets that copy update itself to the new build, and checks that the patient is still there and
+   the database has the new tables. Only then does it publish the release with the installers,
+   `latest.json` and `SHA256SUMS.txt`. Installed copies with automatic updates on pick the new version up
+   from there.
 
 Running the workflow by hand (Actions › Installers › Run workflow) builds and tries the installers without
 publishing; they are attached to the run.
@@ -97,10 +100,19 @@ sh scripts/package-mac.sh dist
 sh scripts/test-mac-app.sh dist
 ```
 
+```bash
+sh scripts/test-mac-update.sh dist
+```
+
+The last one is the real update. It downloads the newest published version that is older than the build in
+`dist` (or takes an older `MOHAN-<version>-mac.zip` as a second argument), so run it after raising the version
+and before tagging.
+
 | File | What |
 | --- | --- |
 | `scripts/package-mac.sh` | Builds `MOHAN.app`, the `.dmg` installer and the updater `.zip` (`--universal` for Apple Silicon + Intel) |
 | `scripts/test-mac-app.sh` | Tries the packaged Mac app end to end, in its own data folder |
+| `scripts/test-mac-update.sh` | Updates the last published version to the packaged one and checks the data came along |
 | `packaging/windows/installer.nsi` | The Windows installer (NSIS), including the Updates page |
 | `packaging/windows/test-installer.ps1` | Tries the Windows installer end to end |
 | `packaging/make-feed.py` | Writes `latest.json` with each installer's size and SHA-256 |
@@ -111,6 +123,8 @@ sh scripts/test-mac-app.sh dist
 
 - Mac, on this machine (Apple Silicon): `scripts/test-mac-app.sh` passes all five parts; the update bar,
   the Updates page and automatic download were walked through in the packaged app.
+- A real update on a Mac, with `scripts/test-mac-update.sh`: the published 0.4.0 updated itself to 0.5.0; the
+  patient registered in 0.4.0 was kept and the 0.4.0 database took the new migration.
 - The Windows installer and the universal (Apple Silicon + Intel) Mac build are built and tried by the
   GitHub workflow on every release. The Mac runner is Apple Silicon, so the Intel half is built and asked
   for its version there, but not used at length.
@@ -119,5 +133,7 @@ sh scripts/test-mac-app.sh dist
 
 - Code signing and Apple notarisation (needs paid certificates); until then the first-open warnings above.
 - Linux packages.
+- A real update on Windows (an older installed version to the new one). The Mac has that check; on Windows
+  the installer is tried updating itself to the same build.
 - The installed app is a single-computer set-up. Several computers sharing one hospital database still
   means running `mohan-api` with a real PostgreSQL (`DATABASE_URL`) as described in the README.
