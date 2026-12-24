@@ -1,5 +1,9 @@
 # Password-free sign-in while MOHAN is being built
 
+> **Update (2026-12-24):** password sign-in is now built for real hospitals. What this page describes applies
+> to the **demonstration** only: once a hospital is set up it signs in with passwords, and the demonstration
+> is closed unless the owner opens it for training. See [15-running-a-real-hospital.md](15-running-a-real-hospital.md).
+
 **Decision (2026-11-27):** the app opens without a password until the application is complete;
 password-assisted sign-in (and later the hospital identity provider) is added back at the end.
 

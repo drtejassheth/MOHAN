@@ -174,3 +174,14 @@ pub fn UpdatesScreen() -> dioxus::prelude::Element {
     #[cfg(target_arch = "wasm32")]
     return rsx! {};
 }
+
+/// Ask for a folder and give its full path (never on the web, where a page cannot reach folders).
+pub async fn pick_folder(title: &str) -> Option<String> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return rfd::AsyncFileDialog::new().set_title(title).pick_folder().await.map(|f| f.path().display().to_string());
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = title;
+        None
+    }
+}

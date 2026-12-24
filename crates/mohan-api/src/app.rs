@@ -38,7 +38,9 @@ impl AppState {
 pub type St = State<AppState>;
 pub type Cx = Extension<Arc<Ctx>>;
 
-const PUBLIC_ROUTES: &[&str] = &["/v1/health", "/v1/auth/login", "/v1/auth/facilities", "/v1/auth/open"];
+const PUBLIC_ROUTES: &[&str] = &["/v1/health", "/v1/auth/login", "/v1/auth/facilities", "/v1/auth/open", "/v1/setup"];
+/// All that an account may do while it still has to choose its own password.
+const MUST_CHANGE_ROUTES: &[&str] = &["/v1/me", "/v1/catalog", "/v1/hospital", "/v1/auth/password", "/v1/auth/logout"];
 const BODY_LIMIT: usize = 1_048_576;
 /// A RADHA share file can carry the text of many reports, so its import may be larger.
 pub const SHARE_IMPORT_PATH: &str = "/v1/radha/import";
@@ -109,6 +111,9 @@ async fn context_mw(State(st): State<AppState>, mut req: Request, next: Next) ->
                     .map(String::from);
                 match resolve_session(&st.db, token.as_deref(), &c2).await {
                     Ok(ctx) => {
+                        if ctx.must_change_password && !MUST_CHANGE_ROUTES.contains(&path.as_str()) {
+                            return ApiError::new(403, "password_change_required", "Choose your own password to continue").into_response();
+                        }
                         req.extensions_mut().insert(Arc::new(ctx));
                     }
                     Err(e) => return e.into_response(),
@@ -164,6 +169,13 @@ pub fn build_app_with(db: Db, open_access: bool) -> Router {
         .merge(modules::lists::routes())
         .merge(modules::chart::routes())
         .merge(modules::orders::routes())
+        .merge(modules::prescriptions::routes())
+        .merge(modules::hospital::routes())
+        .merge(modules::printouts::routes())
+        .merge(modules::setup::routes())
+        .merge(modules::registers::routes())
+        .merge(modules::inpatient::routes())
+        .merge(modules::backup::routes())
         .merge(modules::stock::routes())
         .merge(modules::billing::routes())
         .merge(modules::theatre::routes())
@@ -206,7 +218,7 @@ async fn health(State(st): St) -> Response {
 }
 
 async fn facilities(State(st): St) -> ApiResult<Response> {
-    let rows = st.db.rows("SELECT code, name FROM facility ORDER BY code", &[]).await?;
+    let rows = st.db.rows("SELECT f.code, f.name, o.is_demo AS demo FROM facility f JOIN organization o ON o.id = f.org_id ORDER BY o.is_demo, f.code", &[]).await?;
     Ok(ok(json!({ "facilities": rows, "identityProvider": IDENTITY_PROVIDER, "openAccess": st.open() })))
 }
 
@@ -259,11 +271,15 @@ async fn logout_route(State(st): St, Extension(ctx): Cx) -> ApiResult<Response> 
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
-async fn me(Extension(ctx): Cx) -> Response {
+async fn me(State(st): St, Extension(ctx): Cx) -> Response {
     let mut perms: Vec<&String> = ctx.permissions.iter().collect();
     perms.sort();
+    // Whether this is the demonstration hospital (made-up people), shown on the screen and on printed pages.
+    let demo = st.db.opt("SELECT is_demo FROM organization WHERE id = $1", &p![&ctx.org_id]).await.ok().flatten().is_some_and(|o| crate::db::RowExt::b(&o, "is_demo"));
     ok(json!({
         "user": ctx.user,
+        "demo": demo,
+        "mustChangePassword": ctx.must_change_password,
         "facility": { "id": ctx.facility_id, "code": ctx.facility_code },
         "roles": ctx.roles,
         "permissions": perms,

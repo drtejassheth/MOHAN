@@ -23,6 +23,7 @@ pub struct LoginResult {
     pub identity_provider: &'static str,
     pub user: UserRef,
     pub facility: serde_json::Value,
+    pub must_change_password: bool,
 }
 
 pub struct LoginInput {
@@ -58,13 +59,20 @@ pub async fn login(db: &Db, input: &LoginInput, correlation_id: &str) -> ApiResu
         }
     };
 
-    let Some(fac) = db.opt("SELECT id, org_id, code, name FROM facility WHERE code = $1", &p![&input.facility_code]).await? else {
+    let Some(fac) = db
+        .opt("SELECT f.id, f.org_id, f.code, f.name, o.is_demo FROM facility f JOIN organization o ON o.id = f.org_id WHERE f.code = $1", &p![&input.facility_code])
+        .await?
+    else {
         return fail("unknown_facility", None, None, None, 401).await;
     };
     let (org, fid) = (fac.s("org_id"), fac.s("id"));
+    // The demonstration accounts share one well-known password, so they only work while the demonstration is open.
+    if fac.b("is_demo") && !demo_open(db).await? {
+        return fail("demo_closed", None, Some(org), Some(fid), 401).await;
+    }
     let Some(user) = db
         .opt(
-            "SELECT id, username, display_name, password_hash, status, failed_logins FROM app_user WHERE org_id = $1 AND lower(username) = lower($2)",
+            "SELECT id, username, display_name, password_hash, status, failed_logins, must_change_password FROM app_user WHERE org_id = $1 AND lower(username) = lower($2)",
             &p![&org, &input.username],
         )
         .await?
@@ -139,7 +147,21 @@ async fn open_session(
         identity_provider: provider,
         user: UserRef { id: uid, username: user.s("username"), display_name: user.s("display_name") },
         facility: json!({ "code": fac.s("code"), "name": fac.s("name") }),
+        must_change_password: user.b("must_change_password"),
     })
+}
+
+/// Whether the demonstration hospital may be entered: always while it is the only hospital here; once a real
+/// hospital is set up, only if its owner has opened the demonstration again for training.
+pub async fn demo_open(db: &Db) -> ApiResult<bool> {
+    Ok(db
+        .one(
+            "SELECT (NOT EXISTS (SELECT 1 FROM organization WHERE NOT is_demo)
+                     OR COALESCE((SELECT value = 'true'::jsonb FROM system_setting WHERE key = 'demo_open'), false)) AS open",
+            &[],
+        )
+        .await?
+        .b("open"))
 }
 
 /// Identity provider recorded for password-free development sign-ins.
@@ -150,7 +172,13 @@ pub const OPEN_ACCESS_PROVIDER: &str = "dev-open";
 /// unchanged, and the audit trail records these sessions as `dev-open`.
 pub async fn open_login(db: &Db, username: &str, facility_code: &str, client: Option<String>, correlation_id: &str) -> ApiResult<LoginResult> {
     let denied = || ApiError::new(401, "invalid_credentials", "Unknown user or facility");
-    let fac = db.opt("SELECT id, org_id, code, name FROM facility WHERE code = $1", &p![facility_code]).await?.ok_or_else(denied)?;
+    if !demo_open(db).await? {
+        return Err(denied());
+    }
+    let fac = db
+        .opt("SELECT f.id, f.org_id, f.code, f.name FROM facility f JOIN organization o ON o.id = f.org_id AND o.is_demo WHERE f.code = $1", &p![facility_code])
+        .await?
+        .ok_or_else(denied)?;
     let user = db
         .opt(
             "SELECT id, username, display_name, status FROM app_user WHERE org_id = $1 AND lower(username) = lower($2)",
@@ -167,9 +195,13 @@ pub async fn open_login(db: &Db, username: &str, facility_code: &str, client: Op
 
 /// People who can be chosen on the password-free sign-in, with their roles at the facility.
 pub async fn open_users(db: &Db, facility_code: &str) -> ApiResult<Vec<serde_json::Value>> {
+    if !demo_open(db).await? {
+        return Ok(vec![]);
+    }
     db.rows(
         r#"SELECT u.username, u.display_name AS "displayName", array_agg(DISTINCT r.name ORDER BY r.name) AS roles
-             FROM app_user u JOIN user_role ur ON ur.user_id = u.id JOIN facility f ON f.id = ur.facility_id JOIN role r ON r.code = ur.role_code
+             FROM app_user u JOIN user_role ur ON ur.user_id = u.id JOIN facility f ON f.id = ur.facility_id JOIN organization o ON o.id = f.org_id AND o.is_demo
+             JOIN role r ON r.code = ur.role_code
             WHERE f.code = $1 AND u.status = 'active' AND ur.valid_from <= now() AND (ur.valid_to IS NULL OR ur.valid_to > now())
             GROUP BY u.username, u.display_name ORDER BY u.display_name"#,
         &p![facility_code],
@@ -185,7 +217,7 @@ pub async fn resolve_session(db: &Db, token: Option<&str>, correlation_id: &str)
             "SELECT s.id, s.user_id, s.facility_id, s.revoked_at,
                     s.expires_at <= now() AS expired,
                     s.last_seen_at + make_interval(mins => $2) <= now() AS idle,
-                    u.username, u.display_name, u.status, f.org_id, f.code AS facility_code
+                    u.username, u.display_name, u.status, u.must_change_password, f.org_id, f.code AS facility_code
                FROM session s JOIN app_user u ON u.id = s.user_id JOIN facility f ON f.id = s.facility_id
               WHERE s.token_hash = $1",
             &p![sha256(token), SESSION_IDLE_MINUTES as i32],
@@ -238,6 +270,7 @@ pub async fn resolve_session(db: &Db, token: Option<&str>, correlation_id: &str)
         facility_id: fid,
         facility_code: s.s("facility_code"),
         session_id: sid,
+        must_change_password: s.b("must_change_password"),
         roles,
         permissions: perms,
         break_glass: bg

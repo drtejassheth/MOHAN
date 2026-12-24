@@ -3,11 +3,14 @@
 Connected hospital operations platform organised as four process rings (Medical, Maintenance,
 Administration, Education) × 4 divisions × 4 subdivisions (a–d).
 
-> **Status: development build** — one-step arrival, emergency (triage board, trauma & MTP, burns, ACLS code
-> runner), queues and appointments, wards, patient chart, lab and radiology orders, pharmacy, stores, billing,
-> theatre, forms, staff roster, reports and FHIR export, arranged as a patient journey. Synthetic data only;
-> protocols await clinical-governance approval. Written entirely in **Rust**
-> (see [docs/03-rust-rewrite.md](docs/03-rust-rewrite.md)).
+> **Status** — one-step arrival, emergency (triage board, trauma & MTP, burns, ACLS code runner), queues and
+> appointments, wards, patient chart, prescription writer, lab and radiology orders, pharmacy, stores, billing
+> with tax and deposits, theatre, discharge summary, nursing chart, forms, staff and payroll, 57 registers
+> covering every section, reports and FHIR export, arranged as a patient journey. It opens as a demonstration
+> with made-up patients; a hospital sets itself up once and then works behind passwords with daily backups
+> ([docs/15-running-a-real-hospital.md](docs/15-running-a-real-hospital.md)). **Not clinically validated or
+> certified**: a hospital must check the clinical rules and wordings itself. One computer for now; use over a
+> network is not built. Written entirely in **Rust** (see [docs/03-rust-rewrite.md](docs/03-rust-rewrite.md)).
 
 ![MOHAN: My work page with the menu arranged as the patient's visit, 1 Arrive to 8 Discharge](site/screens/my-work.jpg)
 
@@ -25,8 +28,8 @@ are not code-signed yet, so Windows and macOS ask you to confirm the first time.
 | Path | What |
 | --- | --- |
 | `taxonomy/catalog.json` | The fixed 4×4×4 ring catalog (single source of truth) |
-| `crates/mohan-core` | Shared domain: catalog, permission codes, request schemas, task state machine, clinical rules (triage, GCS, shock, burns TBSA/fluids/sepsis, ACLS prompts, checklists, protocol registry), HR rules (leave days, attendance, pay, tax), patient records (sound-alike names, UHID check digit, vital and lab ranges), `validate-taxonomy` tool |
-| `crates/mohan-api` | API server (axum + PostgreSQL): migrations, hash-chained audit, outbox, idempotency, authz, and the modules for arrival, emergency, patients, queues, wards, chart, orders, pharmacy, stock, billing, theatre, forms, staff, HR and payroll, reports and FHIR |
+| `crates/mohan-core` | Shared domain: catalog, permission codes, request schemas, task state machine, clinical rules (triage, GCS, shock, burns TBSA/fluids/sepsis, ACLS prompts, checklists, protocol registry), prescription rules (search, hints, printed wording), the description of every register, password rules, HR rules (leave days, attendance, pay, tax), patient records (sound-alike names, UHID check digit, vital and lab ranges), `validate-taxonomy` tool |
+| `crates/mohan-api` | API server (axum + PostgreSQL): migrations, hash-chained audit, outbox, idempotency, authz, and the modules for arrival, emergency, patients, queues, wards, chart, prescriptions, orders, pharmacy, stock, billing, theatre, discharge summary and nursing chart, registers, forms, staff, HR and payroll, hospital set-up, passwords and backup, reports and FHIR |
 | `crates/mohan-desktop` | Desktop and browser client (Dioxus): the journey menu, My work, patient page with journey bar, every step's screens |
 | `scripts/build-space.sh` | Builds the browser version for the Hugging Face Space |
 | `packaging/`, `scripts/package-mac.sh`, `.github/workflows/installers.yml` | Windows and Mac installers, the update feed, and the GitHub workflow that builds, tries and publishes them |
@@ -128,15 +131,16 @@ synthetic data. In a second terminal:
 cargo run --release -p mohan-desktop
 ```
 
-**No password while the app is being built.** The development server (embedded database, listening on this
-computer only) lets the app open straight in as `master.demo` (all access). Click your name in the top bar to
-view MOHAN as any other role — nurse, doctor, front office, auditor… — without a password. Roles,
-permissions and the audit trail work exactly as with a password; sign-ins are recorded as `dev-open`.
-Password-free sign-in is never offered with a real database or on a network address (`MOHAN_OPEN_ACCESS=0`
-turns it off). See [docs/05-password-free-development.md](docs/05-password-free-development.md).
+**The demonstration needs no password.** The development server (embedded database, listening on this
+computer only) opens straight into the demonstration hospital as `master.demo` (all access). Click your name
+in the top bar to view MOHAN as any other role — nurse, doctor, front office, auditor… — without a password.
+Roles, permissions and the audit trail work exactly as with a password; sign-ins are recorded as `dev-open`.
+Password-free sign-in is only ever offered for the demonstration, never with a real database or on a network
+address (`MOHAN_OPEN_ACCESS=0` turns it off). See [docs/05-password-free-development.md](docs/05-password-free-development.md).
 
-The password sign-in screen is kept for later. The synthetic dev accounts and their shared dev password are
-defined in `crates/mohan-api/src/seed.rs`.
+**A real hospital signs in with passwords.** Press *Set up hospital* in the demonstration's banner; see
+[docs/15-running-a-real-hospital.md](docs/15-running-a-real-hospital.md). The synthetic demonstration accounts
+and their shared password are defined in `crates/mohan-api/src/seed.rs`.
 
 To use a real PostgreSQL server instead:
 
@@ -144,13 +148,33 @@ To use a real PostgreSQL server instead:
 DATABASE_URL=postgres://mohan:***@db-host:5432/mohan MOHAN_SEED=1 cargo run --release -p mohan-api
 ```
 
+## Guides
+
+| Guide | About |
+| --- | --- |
+| [docs/11-journey-menu.md](docs/11-journey-menu.md) | How the menu follows the patient's visit |
+| [docs/14-prescriptions-and-printing.md](docs/14-prescriptions-and-printing.md) | Prescription writer, hospital details, printed pages |
+| [docs/15-running-a-real-hospital.md](docs/15-running-a-real-hospital.md) | Set-up, people and passwords, training copy, backup and restore |
+| [docs/16-registers-and-inpatient.md](docs/16-registers-and-inpatient.md) | Registers, patient papers, discharge summary, nursing chart, tax, deposits |
+| [docs/13-staff-hr-payroll.md](docs/13-staff-hr-payroll.md) | Staff, leave, attendance, payroll |
+| [docs/12-installers-and-updates.md](docs/12-installers-and-updates.md) | Installers and automatic updates |
+
+## Data sources
+
+- **ICD-11** — International Classification of Diseases, Eleventh Revision, Mortality and Morbidity Statistics.
+  World Health Organization. CC BY-ND 3.0 IGO. Codes and titles are shown exactly as WHO publishes them.
+- **RxNorm** — This product uses publicly available data courtesy of the U.S. National Library of Medicine
+  (NLM), National Institutes of Health, Department of Health and Human Services; NLM is not responsible for
+  the product and does not endorse or recommend this or any other product.
+- The medicine compositions and the prescription writer's design come from RADHA, by the same author.
+
 ## Verify
 
 ```bash
 cargo test --workspace
 ```
 
-Runs the catalog checks, the clinical-rule tests, the updater's checks, and 61 end-to-end API scenarios (each against its own
+Runs the catalog checks, the rule tests, the updater's checks, and 106 end-to-end API scenarios (each against its own
 throw-away embedded PostgreSQL). Regenerate the traceability matrix with:
 
 ```bash

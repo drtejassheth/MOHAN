@@ -208,6 +208,58 @@ pub fn lab_flag(v: f64, low: Option<f64>, high: Option<f64>, crit_low: Option<f6
     }
 }
 
+/// Paise → "Rupees one thousand two hundred thirty-four and fifty paise only" (crore, lakh, thousand), for receipts.
+pub fn rupees_in_words(paise: i64) -> String {
+    const ONES: [&str; 20] = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+        "seventeen", "eighteen", "nineteen",
+    ];
+    const TENS: [&str; 10] = ["", "", "twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
+    fn below_100(n: u64) -> String {
+        if n < 20 {
+            ONES[n as usize].to_string()
+        } else if n % 10 == 0 {
+            TENS[(n / 10) as usize].to_string()
+        } else {
+            format!("{}-{}", TENS[(n / 10) as usize], ONES[(n % 10) as usize])
+        }
+    }
+    fn below_1000(n: u64) -> String {
+        match (n / 100, n % 100) {
+            (0, r) => below_100(r),
+            (h, 0) => format!("{} hundred", ONES[h as usize]),
+            (h, r) => format!("{} hundred {}", ONES[h as usize], below_100(r)),
+        }
+    }
+    fn whole(n: u64) -> String {
+        if n == 0 {
+            return "zero".into();
+        }
+        let mut parts = vec![];
+        let crore = n / 10_000_000;
+        if crore > 0 {
+            parts.push(format!("{} crore", whole(crore)));
+        }
+        for (div, name) in [(100_000u64, "lakh"), (1_000, "thousand")] {
+            let x = (n / div) % 100;
+            if x > 0 {
+                parts.push(format!("{} {name}", below_100(x)));
+            }
+        }
+        if n % 1000 > 0 {
+            parts.push(below_1000(n % 1000));
+        }
+        parts.join(" ")
+    }
+    let p = paise.unsigned_abs();
+    let (r, ps) = (p / 100, p % 100);
+    let mut out = format!("{}Rupees {}", if paise < 0 { "Minus " } else { "" }, whole(r));
+    if ps > 0 {
+        out.push_str(&format!(" and {} paise", below_100(ps)));
+    }
+    out + " only"
+}
+
 /// Paise → "₹1,234.50" (Indian digit grouping).
 pub fn rupees(paise: i64) -> String {
     let neg = paise < 0;
@@ -235,6 +287,16 @@ pub fn rupees(paise: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn amounts_in_words_use_lakh_and_crore() {
+        assert_eq!(rupees_in_words(0), "Rupees zero only");
+        assert_eq!(rupees_in_words(30_000), "Rupees three hundred only");
+        assert_eq!(rupees_in_words(123_450), "Rupees one thousand two hundred thirty-four and fifty paise only");
+        assert_eq!(rupees_in_words(1_05_000_00), "Rupees one lakh five thousand only");
+        assert_eq!(rupees_in_words(2_34_56_789_00), "Rupees two crore thirty-four lakh fifty-six thousand seven hundred eighty-nine only");
+        assert_eq!(rupees_in_words(19_05), "Rupees nineteen and five paise only");
+    }
 
     #[test]
     fn sound_alike_names_share_keys() {

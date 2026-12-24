@@ -212,6 +212,9 @@ struct NewUser {
     username: String,
     display_name: String,
     roles: Vec<String>,
+    /// A first password; the person must choose their own at their first sign-in.
+    #[serde(default)]
+    password: Option<String>,
 }
 
 /// A new account with roles at this facility. It has no password: it signs in through the hospital's identity
@@ -231,7 +234,18 @@ async fn add_user(State(st): St, Extension(ctx): Cx, body: Result<Body_<NewUser>
     if b.roles.iter().any(|r| r == "dev_master") {
         errs.push("roles: the development master role cannot be given".into());
     }
+    if b.roles.iter().any(|r| r == "owner") && !ctx.roles.iter().any(|r| r == "owner") {
+        errs.push("roles: only an owner can make another owner".into());
+    }
+    let password = b.password.as_deref().filter(|p| !p.is_empty());
+    if let Some(pw) = password {
+        errs.extend(mohan_core::security::password_problems(pw, &username).into_iter().map(|p| format!("password: {p}")));
+    }
     finish_checks("Invalid user", errs)?;
+    let hash = match password.map(String::from) {
+        Some(pw) => Some(crate::blocking(move || crate::crypto::hash_password(&pw)).await),
+        None => None,
+    };
     let mut c = st.db.conn().await?;
     let q = c.begin().await?;
     for r in &b.roles {
@@ -240,7 +254,10 @@ async fn add_user(State(st): St, Extension(ctx): Cx, body: Result<Body_<NewUser>
         }
     }
     let u = q
-        .one("INSERT INTO app_user (org_id, username, display_name) VALUES ($1,$2,$3) RETURNING id", &p![&ctx.org_id, &username, b.display_name.trim()])
+        .one(
+            "INSERT INTO app_user (org_id, username, display_name, password_hash, must_change_password) VALUES ($1,$2,$3,$4,$5) RETURNING id",
+            &p![&ctx.org_id, &username, b.display_name.trim(), hash.as_deref(), hash.is_some()],
+        )
         .await
         .map_err(|e| if e.is_unique_violation() { ApiError::conflict("duplicate_username", "This username is taken") } else { e })?;
     let id = u.s("id");
@@ -264,6 +281,9 @@ async fn change_role(State(st): St, Extension(ctx): Cx, Path(id): Path<String>, 
     let b = take(body, "Invalid role change")?;
     if b.role == "dev_master" {
         return Err(ApiError::forbidden("The development master role cannot be changed here"));
+    }
+    if b.role == "owner" && !ctx.roles.iter().any(|r| r == "owner") {
+        return Err(ApiError::forbidden("Only an owner can give or take away the owner role"));
     }
     if !is_uuid(&id) || st.db.opt("SELECT 1 AS x FROM app_user WHERE id = $1 AND org_id = $2", &p![&id, &ctx.org_id]).await?.is_none() {
         return Err(ApiError::not_found("User"));

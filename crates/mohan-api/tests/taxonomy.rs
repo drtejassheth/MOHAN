@@ -49,7 +49,8 @@ async fn serves_the_full_catalog_without_renumbering() {
         .collect();
     assert_eq!(subs.len(), 64);
     let viewable: Vec<&str> = subs.iter().filter(|s| s["canView"] == true).map(|s| s["code"].as_str().unwrap()).collect();
-    assert_eq!(viewable, vec!["Mnt3a"]);
+    // The housekeeping supervisor keeps the four housekeeping sections: cleaning, waste, laundry and kitchen.
+    assert_eq!(viewable, vec!["Mnt3a", "Mnt3b", "Mnt3c", "Mnt3d"]);
     env.close().await;
 }
 

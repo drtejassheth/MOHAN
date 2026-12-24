@@ -156,6 +156,16 @@ pub async fn post_idem(path: &str, body: Value, key: &str) -> ApiResult {
     send("POST", path, Some(body), Some(key), true).await
 }
 
+/// Before sign-in: is there a real hospital here yet, and can the demonstration be opened.
+pub async fn setup_status() -> ApiResult {
+    send("GET", "/v1/setup", None, None, false).await
+}
+
+/// Create the real hospital and its owner (first-time set-up).
+pub async fn setup_create(body: Value) -> ApiResult {
+    send("POST", "/v1/setup", Some(body), None, false).await
+}
+
 pub async fn facilities() -> ApiResult {
     send("GET", "/v1/auth/facilities", None, None, false).await
 }
@@ -233,7 +243,7 @@ pub fn new_key() -> String {
 }
 
 // ---------------- time formatting (India Standard Time, UTC+05:30, no DST) ----------------
-fn ist() -> chrono::FixedOffset {
+pub fn ist() -> chrono::FixedOffset {
     chrono::FixedOffset::east_opt(5 * 3600 + 30 * 60).unwrap()
 }
 

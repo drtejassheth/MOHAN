@@ -142,6 +142,10 @@ pub fn PatientPage(id: String) -> Element {
     let visits = d.arr("visits");
     let active = visits.iter().find(|v| v.str_("status") == "active").cloned();
     let can_edit = ctx.has("Adm1a:patient.edit");
+    // The visit a discharge summary is about (the present one, else the last), and the stay a nursing chart is kept for.
+    let last_visit: Option<String> = active.as_ref().or(visits.first()).map(|v| v.str_("id"));
+    let on_ward = |v: &Value| v.arr("moves").iter().any(|m| m.str_("to").starts_with("Med1") || m.str_("to").starts_with("Med3")) || v.str_("unitCode").starts_with("Med1") || v.str_("unitCode").starts_with("Med3");
+    let stay: Option<String> = active.as_ref().filter(|v| on_ward(v)).or(visits.iter().find(|v| on_ward(v))).map(|v| v.str_("id"));
     rsx! {
         section {
             div { class: "pt-banner", aria_label: "Patient",
@@ -179,8 +183,13 @@ pub fn PatientPage(id: String) -> Element {
             crate::journey::JourneyBar { key: "{tick}", detail: d.clone(), ondone: move |_| tick += 1, ontab: move |t: String| tab.set(t) }
             {
                 let can_chart = ctx.has("Med2a:chart.read") || ctx.has("Med2a:chart.write");
-                let tabs: Vec<(&str, &str)> = [("details", "Details"), ("chart", "Chart"), ("orders", "Orders"), ("forms", "Forms"), ("files", "Files"), ("bills", "Bills")]
-                    .into_iter().filter(|(k, _)| can_chart || matches!(*k, "details" | "bills")).collect();
+                // Papers: anyone who keeps a register about patients (doctors, nurses, records, insurance, diet…).
+                let can_papers = mohan_core::registers::REGISTERS.iter().any(|r| r.patient != mohan_core::registers::Link::No
+                    && (crate::journey::can_view_unit(&ctx, r.section) || r.also.is_some_and(|p| ctx.has(p))));
+                // Nursing: for a stay on a ward or in emergency (the present one, else the last).
+                let has_stay = stay.is_some();
+                let tabs: Vec<(&str, &str)> = [("details", "Details"), ("chart", "Chart"), ("orders", "Orders"), ("rx", "Prescription"), ("nursing", "Nursing"), ("papers", "Papers"), ("forms", "Forms"), ("files", "Files"), ("bills", "Bills")]
+                    .into_iter().filter(|(k, _)| match *k { "papers" => can_papers, "nursing" => can_chart && has_stay, _ => can_chart || matches!(*k, "details" | "bills") }).collect();
                 rsx! {
                     div { class: "tabs", role: "tablist",
                         for (k, l) in tabs {
@@ -191,6 +200,10 @@ pub fn PatientPage(id: String) -> Element {
             }
             if tab() == "chart" { crate::chart::PatientChart { key: "c{id}", id: id.clone(), ondone: move |_| tick += 1 } }
             if tab() == "orders" { crate::orders::PatientOrders { key: "o{id}", id: id.clone() } }
+            if tab() == "rx" { crate::rx::PatientRx { key: "r{id}", id: id.clone() } }
+            if tab() == "nursing" { if let Some(v) = stay.clone() { crate::inpatient::NursingChart { key: "n{v}", visit_id: v } } }
+            if tab() == "papers" && (ctx.has("Med2a:chart.read") || ctx.has("Med2a:chart.write")) { if let Some(v) = last_visit.clone() { crate::inpatient::DischargeSummary { key: "ds{v}", visit_id: v } } }
+            if tab() == "papers" { crate::registers::PatientPapers { key: "pp{id}", id: id.clone(), label: format!("{} · {}", label(&p), p.str_("uhid")) } }
             if tab() == "forms" { crate::forms::PatientForms { key: "f{id}", id: id.clone() } }
             if tab() == "files" { crate::chart::PatientFiles { key: "a{id}", id: id.clone() } }
             if tab() == "bills" { crate::billing::PatientBills { key: "b{id}", id: id.clone() } }

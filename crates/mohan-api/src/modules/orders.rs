@@ -53,15 +53,15 @@ pub fn doses_per_day(freq: &str) -> Option<f64> {
     })
 }
 
-const ORDER_COLS: &str = r#"o.id, o.order_no AS "orderNo", o.kind, o.concept_code AS "conceptCode", o.item_id AS "itemId", o.name, o.priority, o.status,
+pub(crate) const ORDER_COLS: &str = r#"o.id, o.order_no AS "orderNo", o.kind, o.concept_code AS "conceptCode", o.item_id AS "itemId", o.name, o.priority, o.status,
     o.instructions, o.dose::float AS dose, o.dose_unit AS "doseUnit", o.route, o.frequency, o.duration_days AS "durationDays", o.quantity::float AS quantity,
     o.dispensed_qty::float AS "dispensedQty", o.allergy_override AS "allergyOverride", o.sample_no AS "sampleNo", o.collected_at AS "collectedAt",
     o.scheduled_at AS "scheduledAt", o.ordering_unit AS "orderingUnit", o.ordered_at AS "orderedAt", ou.display_name AS "orderedBy",
     o.completed_at AS "completedAt", cu.display_name AS "completedBy", o.stop_reason AS "stopReason", o.version"#;
 
-const ORDER_JOINS: &str = "JOIN app_user ou ON ou.id = o.ordered_by LEFT JOIN app_user cu ON cu.id = o.completed_by";
+pub(crate) const ORDER_JOINS: &str = "JOIN app_user ou ON ou.id = o.ordered_by LEFT JOIN app_user cu ON cu.id = o.completed_by";
 
-async fn with_results(db: &crate::db::Db, mut orders: Vec<Value>) -> ApiResult<Vec<Value>> {
+pub(crate) async fn with_results(db: &crate::db::Db, mut orders: Vec<Value>) -> ApiResult<Vec<Value>> {
     let ids: Vec<String> = orders.iter().filter(|o| o.s("kind") != "drug").map(|o| o.s("id")).collect();
     if ids.is_empty() {
         return Ok(orders);

@@ -16,6 +16,7 @@ pub const PERMISSIONS: &[(&str, &str)] = &[
     ("Adm2b:payment.take", "Take payments and print receipts"),
     // Adm3a/b — users, integrations, reports
     ("Adm3a:user.manage", "Add users and change their roles"),
+    ("Adm3a:hospital.manage", "Keep the hospital's name, address, registration numbers and letterhead"),
     ("Adm3b:fhir.export", "Export a patient's record as a FHIR bundle; send monthly figures"),
     ("Adm3d:report.view", "View hospital reports and find groups of patients"),
     // Adm4 — stores and pharmacy
@@ -39,6 +40,7 @@ pub const PERMISSIONS: &[(&str, &str)] = &[
     ("Med2a:chart.read", "Read clinical chart of assigned patients"),
     ("Med2a:chart.write", "Record vitals, allergies, problems, notes, forms and files in the chart"),
     ("Med2a:order.place", "Order lab tests, imaging and medicines"),
+    ("Med2a:rx.write", "Write, issue and cancel prescriptions"),
     ("Med3b:theatre.schedule", "Schedule operations and run the theatre list"),
     ("Med4a:lab.work", "Collect samples and enter lab results"),
     ("Med4b:imaging.work", "Perform imaging and enter reports"),

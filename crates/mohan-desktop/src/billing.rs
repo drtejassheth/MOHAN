@@ -2,13 +2,13 @@
 //! receipts and the day's collection. Features modelled on the OpenMRS billing module.
 use crate::api::{self, J, human, short_time};
 use crate::app::{Ctx, Route};
-use crate::med1::common::{ActStatus, ConfirmButton, NumField, ReasonButton, use_act};
+use crate::med1::common::{ActStatus, ConfirmButton, Info, NumField, ReasonButton, use_act};
 use dioxus::prelude::*;
 use mohan_core::records::rupees;
 use serde_json::{Value, json};
 
 /// The bill opened from a list or the patient page.
-static OPEN_BILL: GlobalSignal<Option<String>> = Signal::global(|| None);
+pub static OPEN_BILL: GlobalSignal<Option<String>> = Signal::global(|| None);
 
 /// Show this bill when the Billing page opens (used by the patient page's Next button).
 pub fn open_bill(id: String) {
@@ -38,7 +38,8 @@ pub fn PatientBills(id: String) -> Element {
             BillTable { bills: bills.read().clone(), show_patient: false }
             if ctx.has("Adm2a:bill.manage") { AddCharge { patient_id: id.clone(), ondone: move |_| tick += 1 } }
         }
-        if can_view_bill { if let Some(b) = OPEN_BILL() { BillView { key: "{b}", id: b, ondone: move |_| tick += 1 } } }
+        if can_view_bill { Deposits { key: "dep{tick}", patient_id: id.clone(), ondone: move |_| tick += 1 } }
+        if can_view_bill { if let Some(b) = OPEN_BILL() { BillView { key: "{b}{tick}", id: b, ondone: move |_| tick += 1 } } }
     }
 }
 
@@ -81,6 +82,9 @@ fn AddCharge(patient_id: String, ondone: EventHandler<()>) -> Element {
     let mut desc = use_signal(String::new);
     let mut price = use_signal(|| None::<f64>);
     let mut qty = use_signal(|| Some(1.0));
+    let mut tax = use_signal(|| None::<f64>);
+    // Tax is asked for only where the hospital has given its GSTIN (IT → Hospital).
+    let taxed = crate::print::HOSPITAL.read().ostr("gstin").is_some_and(|g| g.trim().len() > 8);
     let act = use_act();
     use_hook(move || {
         spawn(async move {
@@ -94,6 +98,7 @@ fn AddCharge(patient_id: String, ondone: EventHandler<()>) -> Element {
         if sid.read().is_empty() {
             body["description"] = json!(desc.read().trim());
             body["price"] = json!(price());
+            if let Some(t) = tax().filter(|t| *t > 0.0) { body["taxPct"] = json!(t); }
         } else {
             body["serviceId"] = json!(sid());
         }
@@ -115,6 +120,7 @@ fn AddCharge(patient_id: String, ondone: EventHandler<()>) -> Element {
             if sid.read().is_empty() {
                 input { class: "grow", placeholder: "Description", value: "{desc}", oninput: move |e| desc.set(e.value()) }
                 NumField { label: "₹", value: price(), onchange: move |x| price.set(x), min: 0.0 }
+                if taxed { NumField { label: "Tax %", value: tax(), onchange: move |x| tax.set(x), min: 0.0 } }
             }
             NumField { label: "Qty", value: qty(), onchange: move |x| qty.set(x), min: 0.01 }
             button { class: "btn btn-sm", disabled: act.busy() || (sid.read().is_empty() && (desc.read().trim().len() < 2 || price().is_none())), onclick: add, "+ Charge" }
@@ -134,10 +140,14 @@ fn BillView(id: String, ondone: EventHandler<()>) -> Element {
     let mut reference = use_signal(String::new);
     let mut payer = use_signal(String::new);
     let mut payer_ref = use_signal(String::new);
+    let mut deposit = use_signal(|| 0i64);
     let act = use_act();
     let _load = use_resource(move || async move {
         let _ = tick();
         if let Ok(r) = api::get(&format!("/v1/bills/{}", id_sig())).await {
+            if let Ok(dep) = api::get(&format!("/v1/patients/{}/deposits", r["bill"].str_("patientId"))).await {
+                deposit.set(dep.int("balance"));
+            }
             amount.set(Some(r["bill"].int("balance").max(0) as f64 / 100.0));
             payer.set(r["bill"].str_("payer"));
             payer_ref.set(r["bill"].str_("payerRef"));
@@ -174,7 +184,7 @@ fn BillView(id: String, ondone: EventHandler<()>) -> Element {
                             let removed = !l["removedAt"].is_null();
                             rsx! {
                                 tr { key: "{lid}", class: if removed { "row-dim" } else { "" }, title: format!("{} · {}", human(&l.str_("source")), l.str_("addedBy")),
-                                    td { {l.str_("description")} if removed { span { class: "small muted", {format!(" (removed: {})", l.str_("removedReason"))} } } }
+                                    td { {l.str_("description")} if l.int("taxPaise") > 0 && !removed { span { class: "small muted", {format!(" + {}% tax {}", l.num("taxPct").unwrap_or(0.0), rupees(l.int("taxPaise")))} } } if removed { span { class: "small muted", {format!(" (removed: {})", l.str_("removedReason"))} } } }
                                     td { class: "r", {l.num("qty").unwrap_or(1.0).to_string()} }
                                     td { class: "r", {rupees(l.int("unitPaise"))} }
                                     td { class: "r", {rupees(l.int("amount"))} }
@@ -201,6 +211,7 @@ fn BillView(id: String, ondone: EventHandler<()>) -> Element {
                 }
                 tfoot {
                     tr { th { colspan: 3, class: "r", "Total" } th { class: "r", {rupees(b.int("gross"))} } th { class: "r", {rupees(b.int("discount"))} } th {} }
+                    if b.int("tax") > 0 { tr { th { colspan: 3, class: "r", "Tax" } th { class: "r", {rupees(b.int("tax"))} } th {} th {} } }
                     tr { th { colspan: 3, class: "r", "Net · paid" } th { class: "r", {rupees(b.int("net"))} } th { class: "r", {rupees(b.int("paid"))} } th {} }
                     tr { th { colspan: 3, class: "r", "Due" } th { class: "r", strong { {rupees(b.int("balance"))} } } th {} th {} }
                 }
@@ -209,8 +220,9 @@ fn BillView(id: String, ondone: EventHandler<()>) -> Element {
                 h4 { "Payments" }
                 for y in d.arr("payments") {
                     div { key: "{y.str_(\"id\")}", class: "hist small",
-                        strong { {y.str_("receiptNo")} } {format!(" · {} · {} · {}{} · {}", rupees(y.int("amountPaise")), y.str_("mode"), short_time(y.ostr("takenAt").as_deref()),
+                        strong { {y.str_("receiptNo")} } {format!(" · {} · {} · {}{} · {} ", rupees(y.int("amountPaise")), y.str_("mode"), short_time(y.ostr("takenAt").as_deref()),
                             y.ostr("reference").map(|r| format!(" · {r}")).unwrap_or_default(), y.str_("takenBy"))}
+                        crate::print::PrintButton { kind: "receipt".to_string(), data: json!({ "bill": d["bill"].clone(), "payment": y.clone() }), label: "Receipt".to_string() }
                     }
                 }
             }
@@ -229,13 +241,14 @@ fn BillView(id: String, ondone: EventHandler<()>) -> Element {
             if take {
                 div { class: "inline-form pay-row",
                     NumField { label: "Amount ₹", value: amount(), onchange: move |x| amount.set(x), min: 0.0 }
-                    div { class: "seg", for m in ["cash", "upi", "card", "insurance", "refund"] { button { key: "{m}", class: if mode() == m { "on" } else { "" }, onclick: move |_| mode.set(m.to_string()), {m.to_uppercase()} } } }
-                    if mode() != "cash" { input { placeholder: "Transaction / claim no.", value: "{reference}", oninput: move |e| reference.set(e.value()) } }
+                    div { class: "seg", for m in ["cash", "upi", "card", "insurance", "deposit", "refund"].into_iter().filter(|m| *m != "deposit" || deposit() > 0) { button { key: "{m}", class: if mode() == m { "on" } else { "" }, onclick: move |_| mode.set(m.to_string()), {m.to_uppercase()} } } }
+                    if mode() == "deposit" { span { class: "small muted", {format!("{} left in the deposit", rupees(deposit()))} } }
+                    else if mode() != "cash" { input { placeholder: "Transaction / claim no.", value: "{reference}", oninput: move |e| reference.set(e.value()) } }
                     button { class: "btn btn-primary", disabled: amount().is_none_or(|a| a <= 0.0) || act.busy(), onclick: move |_| {
                         let id = i4.clone();
                         let mut d = done.clone();
                         let mut body = json!({ "amount": amount(), "mode": mode() });
-                        if !reference.read().trim().is_empty() { body["reference"] = json!(reference.read().trim()); }
+                        if !reference.read().trim().is_empty() && mode() != "deposit" { body["reference"] = json!(reference.read().trim()); }
                         spawn(async move {
                             if let Some(r) = act.run(None, api::post(&format!("/v1/bills/{id}/payments"), body)).await {
                                 let mut ok = act.ok;
@@ -276,7 +289,8 @@ pub fn BillsScreen(payments: bool) -> Element {
         if let Some(s) = summary() {
             div { class: "card stat-row",
                 div { class: "stat", strong { {rupees(s.int("total"))} } span { "Collected today" } }
-                for m in s.arr("byMode") { div { key: "{m.str_(\"mode\")}", class: "stat", strong { {rupees(m.int("total"))} } span { {format!("{} ({})", m.str_("mode").to_uppercase(), m.int("count"))} } } }
+                for m in s.arr("byMode") { div { key: "{m.str_(\"mode\")}", class: "stat", strong { {rupees(m.int("total"))} } span { {format!("{} ({})", if m.str_("mode") == "deposit" { "FROM DEPOSIT".to_string() } else { m.str_("mode").to_uppercase() }, m.int("count"))} } } }
+                if s.int("depositsTotal") != 0 { div { class: "stat", title: "Deposits taken today, less deposits given back", strong { {rupees(s.int("depositsTotal"))} } span { "DEPOSITS" } } }
             }
         }
         div { class: "card",
@@ -306,6 +320,7 @@ pub fn PriceList() -> Element {
     let mut cat = use_signal(String::new);
     let mut price = use_signal(|| None::<f64>);
     let mut auto = use_signal(String::new);
+    let mut tax = use_signal(|| None::<f64>);
     let act = use_act();
     let _load = use_resource(move || async move {
         let _ = tick();
@@ -319,7 +334,7 @@ pub fn PriceList() -> Element {
         div { class: "card",
             h3 { "Prices" }
             table { class: "table dense",
-                thead { tr { th { "Code" } th { "Service" } th { "Group" } th { class: "r", "Price" } th { "Charged automatically" } th {} } }
+                thead { tr { th { "Code" } th { "Service" } th { "Group" } th { class: "r", "Price" } th { class: "r", "Tax % " Info { text: "GST charged on top of the price. Most treatment is exempt: leave it at 0 unless your accountant says the service is taxed.".to_string() } } th { "Charged automatically" } th {} } }
                 tbody {
                     for s in d.arr("services") {
                         {
@@ -329,12 +344,20 @@ pub fn PriceList() -> Element {
                             rsx! {
                                 tr { key: "{sid}", class: if active { "" } else { "row-dim" },
                                     td { class: "code", {s.str_("code")} } td { {s.str_("name")} } td { {s.str_("category")} } td { class: "r", {rupees(s.int("pricePaise"))} }
+                                    td { class: "r", {s.num("taxPct").filter(|t| *t > 0.0).map(|t| t.to_string()).unwrap_or_default()} }
                                     td { {au.as_ref().map(|u| format!("on arrival in {}", crate::placement::unit_name(&ctx, u))).unwrap_or_default()} }
                                     td { if manage {
                                         ReasonButton { label: "Price", placeholder: "New price in ₹", min: 1, onsubmit: move |t: String| { let sid = sid.clone(); let au = au.clone(); spawn(async move {
                                             let Ok(x) = t.trim().parse::<f64>() else { act.fail("Enter a number"); return };
                                             if act.run(Some("Price changed"), api::post(&format!("/v1/services/{sid}"), json!({ "price": x, "active": active, "autoUnitCode": au }))).await.is_some() { tick += 1; }
                                         }); } }
+                                        {
+                                            let (sid3, au3) = (s.str_("id"), s.ostr("autoUnitCode"));
+                                            rsx! { ReasonButton { label: "Tax", placeholder: "Tax percent (0 for none)", min: 1, onsubmit: move |t: String| { let sid = sid3.clone(); let au = au3.clone(); spawn(async move {
+                                                let Ok(x) = t.trim().trim_end_matches('%').parse::<f64>() else { act.fail("Enter a number"); return };
+                                                if act.run(Some("Tax changed"), api::post(&format!("/v1/services/{sid}"), json!({ "price": p, "active": active, "autoUnitCode": au, "taxPct": x }))).await.is_some() { tick += 1; }
+                                            }); } } }
+                                        }
                                         {
                                             let sid2 = s.str_("id");
                                             let au2 = s.ostr("autoUnitCode");
@@ -355,14 +378,15 @@ pub fn PriceList() -> Element {
                     input { class: "grow", placeholder: "Service", value: "{name}", oninput: move |e| name.set(e.value()) }
                     input { placeholder: "Group", size: 12, value: "{cat}", oninput: move |e| cat.set(e.value()) }
                     NumField { label: "₹", value: price(), onchange: move |x| price.set(x), min: 0.0 }
+                    NumField { label: "Tax %", value: tax(), onchange: move |x| tax.set(x), min: 0.0 }
                     select { value: "{auto}", onchange: move |e| auto.set(e.value()),
                         option { value: "", "Not automatic" }
                         for s in ctx.all_subs().into_iter().filter(|s| s.str_("code").starts_with("Med")) { option { key: "{s.str_(\"code\")}", value: s.str_("code"), selected: auto().to_string() == s.str_("code"), {format!("Auto on arrival: {}", s.str_("name"))} } }
                     }
                     button { class: "btn btn-sm", disabled: act.busy() || name.read().trim().len() < 2 || price().is_none(), onclick: move |_| {
-                        let body = json!({ "code": code(), "name": name(), "category": if cat.read().trim().is_empty() { "Other".to_string() } else { cat() }, "price": price(),
+                        let body = json!({ "code": code(), "name": name(), "category": if cat.read().trim().is_empty() { "Other".to_string() } else { cat() }, "price": price(), "taxPct": tax().unwrap_or(0.0),
                             "autoUnitCode": if auto.read().is_empty() { Value::Null } else { json!(auto()) } });
-                        spawn(async move { if act.run(Some("Added"), api::post("/v1/services", body)).await.is_some() { code.set(String::new()); name.set(String::new()); price.set(None); tick += 1; } });
+                        spawn(async move { if act.run(Some("Added"), api::post("/v1/services", body)).await.is_some() { code.set(String::new()); name.set(String::new()); price.set(None); tax.set(None); tick += 1; } });
                     }, "+ Service" }
                 }
             }
@@ -370,6 +394,76 @@ pub fn PriceList() -> Element {
             h4 { "Tests and scans" }
             div { class: "price-chips",
                 for o in d.arr("orderables") { span { key: "{o.str_(\"code\")}", class: "badge", {format!("{} {}", o.str_("name"), rupees(o.int("pricePaise")))} } }
+            }
+        }
+    }
+}
+
+/// Deposits (advances): money taken before the bill is ready. It pays bills later; what is left is given back.
+#[component]
+fn Deposits(patient_id: String, ondone: EventHandler<()>) -> Element {
+    let ctx = use_context::<Ctx>();
+    let pid = use_signal(|| patient_id.clone());
+    let mut data = use_signal(|| None::<Value>);
+    let mut amount = use_signal(|| None::<f64>);
+    let mut mode = use_signal(|| "cash".to_string());
+    let mut reference = use_signal(String::new);
+    let mut note = use_signal(String::new);
+    let mut open = use_signal(|| false);
+    let act = use_act();
+    let _load = use_resource(move || async move {
+        if let Ok(r) = api::get(&format!("/v1/patients/{}/deposits", pid())).await {
+            data.set(Some(r));
+        }
+    });
+    let Some(d) = data() else { return rsx! {} };
+    let can_take = ctx.has("Adm2b:payment.take");
+    let entries = d.arr("entries");
+    let (label, uhid) = (d.str_("patientLabel"), d.str_("uhid"));
+    rsx! {
+        div { class: "card",
+            div { class: "card-head",
+                h3 { "Deposit " Info { text: "An advance taken before the bill is ready. Use it to pay a bill (choose DEPOSIT when taking the payment); give back what is left.".to_string() } }
+                span { class: if d.int("balance") > 0 { "badge badge-ok" } else { "badge badge-muted" }, {format!("{} left", rupees(d.int("balance")))} }
+                ActStatus { act }
+                if can_take && !open() { button { class: "btn btn-sm", onclick: move |_| open.set(true), "+ Deposit" } }
+            }
+            if open() {
+                div { class: "inline-form pay-row",
+                    NumField { label: "Amount ₹", value: amount(), onchange: move |x| amount.set(x), min: 0.0 }
+                    div { class: "seg", for m in ["cash", "upi", "card", "refund"].into_iter().filter(|m| *m != "refund" || d.int("balance") > 0) { button { key: "{m}", class: if mode() == m { "on" } else { "" }, onclick: move |_| mode.set(m.to_string()), {if m == "refund" { "GIVE BACK".to_string() } else { m.to_uppercase() }} } } }
+                    if mode() == "upi" || mode() == "card" { input { placeholder: "Transaction no.", value: "{reference}", oninput: move |e| reference.set(e.value()) } }
+                    input { placeholder: "Note", value: "{note}", maxlength: 200, oninput: move |e| note.set(e.value()) }
+                    button { class: "btn btn-primary btn-sm", disabled: act.busy() || amount().is_none_or(|a| a <= 0.0), onclick: move |_| {
+                        let mut body = json!({ "amount": amount(), "mode": mode() });
+                        if !reference.read().trim().is_empty() && mode() != "cash" && mode() != "refund" { body["reference"] = json!(reference.read().trim()); }
+                        if !note.read().trim().is_empty() { body["note"] = json!(note.read().trim()); }
+                        spawn(async move {
+                            if let Some(r) = act.run(None, api::post(&format!("/v1/patients/{}/deposits", pid()), body)).await {
+                                crate::print::print_html(crate::print::render("deposit", &r));
+                                ondone.call(());
+                            }
+                        });
+                    }, if mode() == "refund" { "Give back, print" } else { "Take, print" } }
+                    button { class: "btn btn-sm", onclick: move |_| open.set(false), "Close" }
+                }
+            }
+            for e in entries.iter() {
+                {
+                    let mut page = e.clone();
+                    page["patientLabel"] = json!(label.clone());
+                    page["uhid"] = json!(uhid.clone());
+                    rsx! {
+                        div { key: "{e.str_(\"id\")}", class: "hist small",
+                            strong { {e.str_("receiptNo")} } {format!(" · {} · {} · {}{}{} · {} ", rupees(e.int("amountPaise")), if e.str_("mode") == "refund" { "given back".to_string() } else { e.str_("mode") }, short_time(e.ostr("takenAt").as_deref()),
+                                e.ostr("reference").map(|r| format!(" · {r}")).unwrap_or_default(), e.ostr("note").map(|r| format!(" · {r}")).unwrap_or_default(), e.str_("takenBy"))}
+                            crate::print::PrintButton { kind: "deposit".to_string(), data: page, label: "Receipt".to_string() }
+                        }
+                    }
+                }
+            }
+            for u in d.arr("used") {
+                div { key: "{u.str_(\"receiptNo\")}", class: "hist small muted", {format!("{} used for bill {} · receipt {}", rupees(u.int("amountPaise")), u.str_("billNo"), u.str_("receiptNo"))} }
             }
         }
     }

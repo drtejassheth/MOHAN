@@ -8,7 +8,10 @@ pub mod events;
 pub mod hr;
 pub mod permissions;
 pub mod records;
+pub mod registers;
+pub mod rx;
 pub mod schemas;
+pub mod security;
 
 pub use catalog::*;
 pub use permissions::*;

@@ -30,6 +30,8 @@ pub struct Ctx {
     pub roles: Vec<String>,
     pub permissions: HashSet<String>,
     pub break_glass: Vec<ActiveBreakGlass>,
+    /// The account was given a password by someone else and must choose its own before doing anything else.
+    pub must_change_password: bool,
 }
 
 #[derive(Debug, Clone, Default)]

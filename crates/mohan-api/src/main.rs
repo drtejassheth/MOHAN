@@ -53,6 +53,7 @@ async fn serve(db: &Db, cmd: &str, host: &str, port: u16) -> Result<(), String> 
     if cmd == "seed" {
         return Ok(());
     }
+    tokio::spawn(mohan_api::modules::backup::daily(db.clone()));
     let relay = Arc::new(OutboxRelay::new(db.clone(), vec![task_notifier()]));
     let relay_task = relay.start(1000);
     let open_access = open_access_allowed(db.kind, host)?;

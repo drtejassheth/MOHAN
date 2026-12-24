@@ -194,7 +194,14 @@ pub fn UsersScreen() -> Element {
     let mut uname = use_signal(String::new);
     let mut dname = use_signal(String::new);
     let mut role = use_signal(String::new);
+    let mut first_pw = use_signal(String::new);
+    // The account whose password is being set, and the password typed for it.
+    let mut pw_for = use_signal(String::new);
+    let mut pw_new = use_signal(String::new);
+    // The password just given to someone (name, username, password): shown once so it can be passed on.
+    let mut told = use_signal(|| None::<(String, String, String)>);
     let act = use_act();
+    let demo = ctx.me.read().as_ref().is_some_and(|m| m.flag("demo"));
     let _load = use_resource(move || async move {
         let _ = tick();
         if let Ok(r) = api::get("/v1/admin/users").await {
@@ -216,11 +223,28 @@ pub fn UsersScreen() -> Element {
                     option { value: "", "Role…" }
                     for r in role_list.iter() { option { key: "{r.str_(\"code\")}", value: r.str_("code"), selected: role().to_string() == r.str_("code"), {r.str_("name")} } }
                 }
-                button { class: "btn btn-primary btn-sm", disabled: act.busy() || uname.read().len() < 3 || dname.read().trim().len() < 3 || role.read().is_empty(), onclick: move |_| {
-                    let body = json!({ "username": uname(), "displayName": dname.read().trim(), "roles": [role()] });
-                    spawn(async move { if act.run(Some("User added"), api::post("/v1/admin/users", body)).await.is_some() { uname.set(String::new()); dname.set(String::new()); tick += 1; } });
+                if !demo {
+                    input { placeholder: "First password", value: "{first_pw}", oninput: move |e| first_pw.set(e.value()) }
+                    button { class: "btn btn-sm", title: "Make up a password that is easy to read out", onclick: move |_| first_pw.set(crate::setup::suggest_password()), "Suggest" }
+                }
+                button { class: "btn btn-primary btn-sm", disabled: act.busy() || uname.read().len() < 3 || dname.read().trim().len() < 3 || role.read().is_empty() || (!demo && first_pw.read().is_empty()), onclick: move |_| {
+                    let mut body = json!({ "username": uname(), "displayName": dname.read().trim(), "roles": [role()] });
+                    if !first_pw.read().is_empty() { body["password"] = json!(first_pw()); }
+                    spawn(async move { if act.run(Some("User added"), api::post("/v1/admin/users", body)).await.is_some() {
+                        if !first_pw.read().is_empty() { told.set(Some((dname.read().trim().to_string(), uname(), first_pw()))); }
+                        uname.set(String::new()); dname.set(String::new()); first_pw.set(String::new()); tick += 1; } });
                 }, "+ User" }
-                Info { text: "New users have no password: they sign in through the hospital's identity provider (during development, the user switcher).".to_string() }
+                if demo {
+                    Info { text: "Practice accounts open without a password.".to_string() }
+                } else {
+                    Info { text: "Tell the person their username and first password. At their first sign-in MOHAN makes them choose their own, which nobody else knows.".to_string() }
+                }
+            }
+            if let Some((name, user, pw)) = told() {
+                div { class: "alert alert-info", role: "status",
+                    "Tell " strong { "{name}" } " now — username " code { "{user}" } ", first password " code { "{pw}" } ". It is not shown again; they choose their own at sign-in. "
+                    button { class: "btn btn-sm", onclick: move |_| told.set(None), "Done" }
+                }
             }
             table { class: "table dense",
                 thead { tr { th { "User" } th { {format!("Roles at {fac}")} } th { "Status" } th {} } }
@@ -253,9 +277,31 @@ pub fn UsersScreen() -> Element {
                                         }
                                     }
                                     td { span { class: if active { "badge badge-ok" } else { "badge badge-muted" }, {u.str_("status")} } }
-                                    td { button { class: "btn btn-sm", onclick: move |_| { let uid = u3.clone(); spawn(async move {
-                                        if act.run(None, api::post(&format!("/v1/admin/users/{uid}/status"), json!({ "status": if active { "disabled" } else { "active" } }))).await.is_some() { tick += 1; } }); },
-                                        if active { "Disable" } else { "Enable" } } }
+                                    td { class: "row-actions",
+                                        if !demo {
+                                            button { class: "btn btn-sm", title: "Give a new password (forgotten, or the account is locked)", onclick: { let uid = uid.clone(); move |_| {
+                                                if *pw_for.peek() == uid { pw_for.set(String::new()); } else { pw_for.set(uid.clone()); pw_new.set(crate::setup::suggest_password()); } } }, "Password" }
+                                        }
+                                        button { class: "btn btn-sm", onclick: move |_| { let uid = u3.clone(); spawn(async move {
+                                            if act.run(None, api::post(&format!("/v1/admin/users/{uid}/status"), json!({ "status": if active { "disabled" } else { "active" } }))).await.is_some() { tick += 1; } }); },
+                                            if active { "Disable" } else { "Enable" } }
+                                    }
+                                }
+                                if *pw_for.read() == uid {
+                                    tr { key: "{uid}-pw", class: "row-sub",
+                                        td { colspan: 4,
+                                            div { class: "inline-form",
+                                                span { class: "small", "New password for " strong { {u.str_("displayName")} } }
+                                                input { value: "{pw_new}", oninput: move |e| pw_new.set(e.value()) }
+                                                button { class: "btn btn-sm", onclick: move |_| pw_new.set(crate::setup::suggest_password()), "Suggest" }
+                                                button { class: "btn btn-primary btn-sm", disabled: act.busy() || pw_new.read().is_empty(), onclick: { let (uid, name, user) = (uid.clone(), u.str_("displayName"), u.str_("username")); move |_| { let (uid, name, user) = (uid.clone(), name.clone(), user.clone()); spawn(async move {
+                                                    if act.run(Some("Password set"), api::post(&format!("/v1/admin/users/{uid}/password"), json!({ "newPassword": pw_new() }))).await.is_some() {
+                                                        told.set(Some((name, user, pw_new()))); pw_for.set(String::new()); pw_new.set(String::new()); tick += 1; } }); } }, "Set" }
+                                                button { class: "btn btn-sm", onclick: move |_| pw_for.set(String::new()), "Cancel" }
+                                                Info { text: "Read it out or write it down for them. It unlocks the account, signs it out everywhere, and works once: they choose their own at the next sign-in.".to_string() }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }

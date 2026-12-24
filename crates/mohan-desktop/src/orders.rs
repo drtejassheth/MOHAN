@@ -98,6 +98,7 @@ pub fn PatientOrders(id: String) -> Element {
                                 span { class: status_badge(&o.str_("status")), {human(&o.str_("status"))} } " "
                                 if o.str_("priority") != "routine" { span { class: "badge badge-bad", {o.str_("priority")} } " " }
                                 span { class: "muted small", {format!("{} · {} · {}", o.str_("orderNo"), short_time(o.ostr("orderedAt").as_deref()), o.str_("orderedBy"))} }
+                                if o.str_("kind") != "drug" && o.str_("status") == "completed" { " " crate::print::PrintFetch { kind: "report".to_string(), url: format!("/v1/print/order/{}", o.str_("id")), label: "Report".to_string() } }
                                 if open && can_order { " " ReasonButton { label: "Cancel", placeholder: "Why cancel?", min: 3, onsubmit: move |r: String| { let oid = oid.clone(); spawn(async move {
                                     if act.run(Some("Cancelled"), api::post(&format!("/v1/orders/{oid}/cancel"), json!({ "reason": r }))).await.is_some() { tick += 1; } }); } } }
                             }
@@ -232,7 +233,7 @@ fn OrderForm(id: String, ondone: EventHandler<()>) -> Element {
 // ---------------- Work lists ----------------
 
 /// A message that must stay on screen after the row it came from leaves the list (e.g. a critical result).
-static DESK_NOTICE: GlobalSignal<Option<String>> = Signal::global(|| None);
+pub static DESK_NOTICE: GlobalSignal<Option<String>> = Signal::global(|| None);
 
 #[derive(Clone, Copy, PartialEq)]
 enum Desk {
@@ -293,7 +294,7 @@ fn Worklist(desk: Desk) -> Element {
     let (title, tabs): (&str, [(&str, String); 3]) = match desk {
         Desk::Lab => ("Lab work", [("ordered", format!("To collect {}", counts.int("ordered"))), ("in_progress", format!("Results due {}", counts.int("in_progress"))), ("completed", format!("Done {}", counts.int("done_today")))]),
         Desk::Imaging => ("Imaging work", [("ordered", format!("To schedule {}", counts.int("ordered"))), ("in_progress", format!("To report {}", counts.int("in_progress"))), ("completed", format!("Done {}", counts.int("done_today")))]),
-        Desk::Pharmacy => ("Prescriptions", [("ordered", format!("New {}", counts.int("ordered"))), ("in_progress", format!("Part given {}", counts.int("in_progress"))), ("completed", format!("Done {}", counts.int("done_today")))]),
+        Desk::Pharmacy => ("Medicine orders", [("ordered", format!("New {}", counts.int("ordered"))), ("in_progress", format!("Part given {}", counts.int("in_progress"))), ("completed", format!("Done {}", counts.int("done_today")))]),
     };
     rsx! {
         div { class: "card",

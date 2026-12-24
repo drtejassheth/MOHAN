@@ -3,63 +3,63 @@ REQ-Med1a-001,Med,Med1,Med1a,"Emergency registration, triage, and ED flow",3,TBD
 REQ-Med1b-001,Med,Med1,Med1b,"Trauma assessment and massive transfusion coordination",3,TBD,Med1a;Med4c;Edu3d,partial,tests/med1.rs trauma/MTP; tests/clinical.rs GCS/shock (docs/02-med1-emergency.md)
 REQ-Med1c-001,Med,Med1,Med1c,"Burn assessment, treatment planning, and follow-up",3,TBD,Med1a;Edu3d,partial,tests/med1.rs burns; tests/clinical.rs TBSA/fluids/sepsis (docs/02-med1-emergency.md)
 REQ-Med1d-001,Med,Med1,Med1d,"ACLS, PALS, and PLS code runners",3,TBD,Med1a;Edu2d;Edu3d,partial,tests/med1.rs code runner; tests/clinical.rs ACLS prompts (docs/02-med1-emergency.md)
-REQ-Med2a-001,Med,Med2,Med2a,"OPD consultation and shared longitudinal clinical workspace",2,TBD,,planned,
-REQ-Med2b-001,Med,Med2,Med2b,"Occupational health and statutory examinations",4,TBD,,planned,
-REQ-Med2c-001,Med,Med2,Med2c,"Infection prevention and antimicrobial stewardship",4,TBD,,planned,
-REQ-Med2d-001,Med,Med2,Med2d,"Telemedicine and remote patient monitoring",4,TBD,,planned,
-REQ-Med3a-001,Med,Med3,Med3a,"IPD, bed-based care, nursing, and discharge",3,TBD,,planned,
-REQ-Med3b-001,Med,Med3,Med3b,"Operation theatre, anesthesia, and PACU",3,TBD,,planned,
-REQ-Med3c-001,Med,Med3,Med3c,"Labor, delivery, and linked newborn care",4,TBD,,planned,
-REQ-Med3d-001,Med,Med3,Med3d,"Dialysis, chemotherapy daycare, and rehabilitation",4,TBD,,planned,
-REQ-Med4a-001,Med,Med4,Med4a,"Laboratory information system",4,TBD,,planned,
-REQ-Med4b-001,Med,Med4,Med4b,"Radiology, imaging, RIS, and PACS",4,TBD,,planned,
-REQ-Med4c-001,Med,Med4,Med4c,"Pharmacy, blood bank, and transfusion services",4,TBD,,planned,
-REQ-Med4d-001,Med,Med4,Med4d,"Clinical nutrition and dietary orders",4,TBD,,planned,
-REQ-Mnt1a-001,Mnt,Mnt1,Mnt1a,"Biomedical equipment and instrument asset registry",3,TBD,,planned,
-REQ-Mnt1b-001,Mnt,Mnt1,Mnt1b,"Preventive maintenance, calibration, repair, and vendor service",3,TBD,,planned,
-REQ-Mnt1c-001,Mnt,Mnt1,Mnt1c,"CSSD collection, decontamination, and sterilization",3,TBD,,planned,
-REQ-Mnt1d-001,Mnt,Mnt1,Mnt1d,"CSSD validation, release, issue, traceability, and recall",3,TBD,,planned,
-REQ-Mnt2a-001,Mnt,Mnt2,Mnt2a,"Medical gas pipeline systems",5,TBD,,planned,
-REQ-Mnt2b-001,Mnt,Mnt2,Mnt2b,"HVAC, isolation pressure, water, and mechanical utilities",5,TBD,,planned,
-REQ-Mnt2c-001,Mnt,Mnt2,Mnt2c,"DG set mechanical operation, fuel, and servicing",5,TBD,,planned,
-REQ-Mnt2d-001,Mnt,Mnt2,Mnt2d,"Ambulance fleet maintenance and readiness",5,TBD,,planned,
-REQ-Mnt3a-001,Mnt,Mnt3,Mnt3a,"Civil works, housekeeping, and bed turnaround",2,TBD,,planned,
-REQ-Mnt3b-001,Mnt,Mnt3,Mnt3b,"Biomedical waste management",5,TBD,,planned,
-REQ-Mnt3c-001,Mnt,Mnt3,Mnt3c,"Linen and laundry",5,TBD,,planned,
-REQ-Mnt3d-001,Mnt,Mnt3,Mnt3d,"Kitchen production and meal logistics",5,TBD,,planned,
-REQ-Mnt4a-001,Mnt,Mnt4,Mnt4a,"Mains, AMF generator failover, and restoration logs",5,TBD,,planned,
-REQ-Mnt4b-001,Mnt,Mnt4,Mnt4b,"UPS and battery health",5,TBD,,planned,
-REQ-Mnt4c-001,Mnt,Mnt4,Mnt4c,"Group 2 medical locations and Line Isolation Monitors",5,TBD,,planned,
-REQ-Mnt4d-001,Mnt,Mnt4,Mnt4d,"Earthing, thermography, and electrical inspections",5,TBD,,planned,
-REQ-Adm1a-001,Adm,Adm1,Adm1a,"Front office, patient identity, ADT, transport, and mortuary",2,TBD,,planned,
-REQ-Adm1b-001,Adm,Adm1,Adm1b,"MRD, medico-legal, statutory reporting, and accreditation governance",5,TBD,,planned,
+REQ-Med2a-001,Med,Med2,Med2a,OPD consultation and shared longitudinal clinical workspace,2,TBD,,partial,tests/prescriptions.rs prescription writer (docs/14-prescriptions-and-printing.md); tests/clinical.rs chart and orders
+REQ-Med2b-001,Med,Med2,Med2b,Occupational health and statutory examinations,4,TBD,,partial,tests/registers.rs registers: Staff health (docs/16-registers-and-inpatient.md)
+REQ-Med2c-001,Med,Med2,Med2c,Infection prevention and antimicrobial stewardship,4,TBD,,partial,"tests/registers.rs registers: Infections, Hygiene audit (docs/16-registers-and-inpatient.md)"
+REQ-Med2d-001,Med,Med2,Med2d,Telemedicine and remote patient monitoring,4,TBD,,partial,tests/registers.rs registers: Teleconsults (docs/16-registers-and-inpatient.md)
+REQ-Med3a-001,Med,Med3,Med3a,"IPD, bed-based care, nursing, and discharge",3,TBD,,partial,tests/inpatient.rs discharge summary and nursing chart (docs/16-registers-and-inpatient.md); tests/wards.rs beds
+REQ-Med3b-001,Med,Med3,Med3b,"Operation theatre, anesthesia, and PACU",3,TBD,,partial,"tests/clinical.rs theatre booking with clash check, pre-op to-do, start and finish with note and charge; anaesthesia record and PACU scoring not built"
+REQ-Med3c-001,Med,Med3,Med3c,"Labor, delivery, and linked newborn care",4,TBD,,partial,"tests/registers.rs registers: Deliveries, Antenatal (docs/16-registers-and-inpatient.md)"
+REQ-Med3d-001,Med,Med3,Med3d,"Dialysis, chemotherapy daycare, and rehabilitation",4,TBD,,partial,tests/registers.rs registers: Day care (docs/16-registers-and-inpatient.md)
+REQ-Med4a-001,Med,Med4,Med4a,Laboratory information system,4,TBD,,partial,"tests/clinical.rs test orders with charge, sample collection, results with critical flag; analyser links not built"
+REQ-Med4b-001,Med,Med4,Med4b,"Radiology, imaging, RIS, and PACS",4,TBD,,partial,"tests/clinical.rs imaging order, schedule and report; PACS and image viewing not built"
+REQ-Med4c-001,Med,Med4,Med4c,"Pharmacy, blood bank, and transfusion services",4,TBD,,partial,"tests/registers.rs registers: Blood stock, Blood issues, Donors (docs/16-registers-and-inpatient.md)"
+REQ-Med4d-001,Med,Med4,Med4d,Clinical nutrition and dietary orders,4,TBD,,partial,"tests/registers.rs registers: Diet orders, Screening (docs/16-registers-and-inpatient.md)"
+REQ-Mnt1a-001,Mnt,Mnt1,Mnt1a,Biomedical equipment and instrument asset registry,3,TBD,,partial,tests/registers.rs registers: Equipment (docs/16-registers-and-inpatient.md)
+REQ-Mnt1b-001,Mnt,Mnt1,Mnt1b,"Preventive maintenance, calibration, repair, and vendor service",3,TBD,,partial,tests/registers.rs registers: Service jobs (docs/16-registers-and-inpatient.md)
+REQ-Mnt1c-001,Mnt,Mnt1,Mnt1c,"CSSD collection, decontamination, and sterilization",3,TBD,,partial,tests/registers.rs registers: Steriliser loads (docs/16-registers-and-inpatient.md)
+REQ-Mnt1d-001,Mnt,Mnt1,Mnt1d,"CSSD validation, release, issue, traceability, and recall",3,TBD,,partial,tests/registers.rs registers: Sterile packs (docs/16-registers-and-inpatient.md)
+REQ-Mnt2a-001,Mnt,Mnt2,Mnt2a,Medical gas pipeline systems,5,TBD,,partial,tests/registers.rs registers: Gas checks (docs/16-registers-and-inpatient.md)
+REQ-Mnt2b-001,Mnt,Mnt2,Mnt2b,"HVAC, isolation pressure, water, and mechanical utilities",5,TBD,,partial,"tests/registers.rs registers: Air, water (docs/16-registers-and-inpatient.md)"
+REQ-Mnt2c-001,Mnt,Mnt2,Mnt2c,"DG set mechanical operation, fuel, and servicing",5,TBD,,partial,tests/registers.rs registers: Generator log (docs/16-registers-and-inpatient.md)
+REQ-Mnt2d-001,Mnt,Mnt2,Mnt2d,Ambulance fleet maintenance and readiness,5,TBD,,partial,"tests/registers.rs registers: Ambulances, Trips (docs/16-registers-and-inpatient.md)"
+REQ-Mnt3a-001,Mnt,Mnt3,Mnt3a,"Civil works, housekeeping, and bed turnaround",2,TBD,,partial,tests/registers.rs registers: Cleaning rounds (docs/16-registers-and-inpatient.md)
+REQ-Mnt3b-001,Mnt,Mnt3,Mnt3b,Biomedical waste management,5,TBD,,partial,tests/registers.rs registers: Waste register (docs/16-registers-and-inpatient.md)
+REQ-Mnt3c-001,Mnt,Mnt3,Mnt3c,Linen and laundry,5,TBD,,partial,tests/registers.rs registers: Laundry (docs/16-registers-and-inpatient.md)
+REQ-Mnt3d-001,Mnt,Mnt3,Mnt3d,Kitchen production and meal logistics,5,TBD,,partial,tests/registers.rs registers: Kitchen checks (docs/16-registers-and-inpatient.md)
+REQ-Mnt4a-001,Mnt,Mnt4,Mnt4a,"Mains, AMF generator failover, and restoration logs",5,TBD,,partial,tests/registers.rs registers: Power log (docs/16-registers-and-inpatient.md)
+REQ-Mnt4b-001,Mnt,Mnt4,Mnt4b,UPS and battery health,5,TBD,,partial,tests/registers.rs registers: UPS checks (docs/16-registers-and-inpatient.md)
+REQ-Mnt4c-001,Mnt,Mnt4,Mnt4c,Group 2 medical locations and Line Isolation Monitors,5,TBD,,partial,tests/registers.rs registers: Critical areas (docs/16-registers-and-inpatient.md)
+REQ-Mnt4d-001,Mnt,Mnt4,Mnt4d,"Earthing, thermography, and electrical inspections",5,TBD,,partial,tests/registers.rs registers: Earthing tests (docs/16-registers-and-inpatient.md)
+REQ-Adm1a-001,Adm,Adm1,Adm1a,"Front office, patient identity, ADT, transport, and mortuary",2,TBD,,partial,"tests/arrival.rs one-step arrival; tests/appointments.rs bookings and check-in; tests/patients.rs identity and merge; tests/wards.rs admission, transfer, discharge; transport and mortuary are registers only"
+REQ-Adm1b-001,Adm,Adm1,Adm1b,"MRD, medico-legal, statutory reporting, and accreditation governance",5,TBD,,partial,"tests/registers.rs registers: Medico-legal, Deaths, Record requests, Certificates, Consents (docs/16-registers-and-inpatient.md)"
 REQ-Adm1c-001,Adm,Adm1,Adm1c,"HR, rostering, credentials, and clinical privileges",5,TBD,,partial,"tests/hr.rs staff record, leave, attendance, hiring, appraisal; credentials and roster in tests/clinical.rs; clinical privileges not built (docs/13-staff-hr-payroll.md)"
-REQ-Adm1d-001,Adm,Adm1,Adm1d,"Staff occupational health, exposure incidents, and safety",5,TBD,,planned,
-REQ-Adm2a-001,Adm,Adm2,Adm2a,"Charge capture, tariffs, packages, and itemized billing",2,TBD,,planned,
-REQ-Adm2b-001,Adm,Adm2,Adm2b,"Payments, deposits, settlement, refunds, and receivables",2,TBD,,planned,
-REQ-Adm2c-001,Adm,Adm2,Adm2c,"Insurance, TPAs, pre-authorization, claims, and denials",5,TBD,,planned,
-REQ-Adm2d-001,Adm,Adm2,Adm2d,"Doctor payouts, cost centers, and accounting integration",5,TBD,,partial,"tests/hr.rs claims, payroll run, payslips, final settlement; doctor payouts, cost centres and accounting link not built (docs/13-staff-hr-payroll.md)"
-REQ-Adm3a-001,Adm,Adm3,Adm3a,"Identity, access, SSO, MFA, and break-glass access",1,TBD,Adm3c,partial,auth/break-glass tests; smoke test (docs/01-phase1-foundation.md)
-REQ-Adm3b-001,Adm,Adm3,Adm3b,"Interoperability, health standards, and integration gateways",4,TBD,,planned,
+REQ-Adm1d-001,Adm,Adm1,Adm1d,"Staff occupational health, exposure incidents, and safety",5,TBD,,partial,"tests/registers.rs registers: Incidents, Fire safety (docs/16-registers-and-inpatient.md)"
+REQ-Adm2a-001,Adm,Adm2,Adm2a,"Charge capture, tariffs, packages, and itemized billing",2,TBD,,partial,tests/clinical.rs billing; tests/inpatient.rs tax (docs/16-registers-and-inpatient.md); packages not built
+REQ-Adm2b-001,Adm,Adm2,Adm2b,"Payments, deposits, settlement, refunds, and receivables",2,TBD,,partial,tests/clinical.rs payments and refunds; tests/inpatient.rs deposits (docs/16-registers-and-inpatient.md)
+REQ-Adm2c-001,Adm,Adm2,Adm2c,"Insurance, TPAs, pre-authorization, claims, and denials",5,TBD,,partial,tests/registers.rs registers: Claims (docs/16-registers-and-inpatient.md)
+REQ-Adm2d-001,Adm,Adm2,Adm2d,"Doctor payouts, cost centers, and accounting integration",5,TBD,,partial,"tests/hr.rs claims, payroll run, payslips, final settlement; doctor payouts, cost centres and accounting link not built (docs/13-staff-hr-payroll.md); tests/registers.rs registers: Expenses, Day closing (docs/16-registers-and-inpatient.md)"
+REQ-Adm3a-001,Adm,Adm3,Adm3a,"Identity, access, SSO, MFA, and break-glass access",1,TBD,Adm3c,partial,"auth/break-glass tests; smoke test (docs/01-phase1-foundation.md); tests/registers.rs registers: Licences (docs/16-registers-and-inpatient.md); tests/setup.rs set-up, passwords, backup (docs/15-running-a-real-hospital.md); SSO and MFA not built"
+REQ-Adm3b-001,Adm,Adm3,Adm3b,"Interoperability, health standards, and integration gateways",4,TBD,,partial,tests/clinical.rs FHIR bundle for one patient (read only); no live links to other systems
 REQ-Adm3c-001,Adm,Adm3,Adm3c,"Infrastructure, recovery, telemetry, IT assets, and helpdesk",1,TBD,,partial,outbox/task/taxonomy tests; smoke test (docs/01-phase1-foundation.md)
 REQ-Adm3d-001,Adm,Adm3,Adm3d,"Cybersecurity, audit, threat detection, and incident response",1,TBD,Adm3a,partial,audit append-only + chain tests (docs/01-phase1-foundation.md)
 REQ-Adm4a-001,Adm,Adm4,Adm4a,"Item, vendor, manufacturer, and contract masters",1,TBD,Adm3a;Adm3c;Adm3d,partial,item idempotency/scope tests (docs/01-phase1-foundation.md)
-REQ-Adm4b-001,Adm,Adm4,Adm4b,"Requisitions, purchasing, goods receipt, and vendor matching",5,TBD,,planned,
-REQ-Adm4c-001,Adm,Adm4,Adm4c,"Stock ledger, batch/expiry control, FEFO, and reconciliation",2,TBD,,planned,
-REQ-Adm4d-001,Adm,Adm4,Adm4d,"Reservation, issue, consumption, returns, and charge linkage",2,TBD,,planned,
-REQ-Edu1a-001,Edu,Edu1,Edu1a,"CME and mandatory staff training programs",6,TBD,,partial,"tests/hr.rs training sessions, attendance, results, ratings; CME credit points not built (docs/13-staff-hr-payroll.md)"
-REQ-Edu1b-001,Edu,Edu1,Edu1b,"Competency assessment, certification, and renewal",6,TBD,,planned,
-REQ-Edu1c-001,Edu,Edu1,Edu1c,"Residency rotations, supervision, and procedure logbooks",6,TBD,,planned,
-REQ-Edu1d-001,Edu,Edu1,Edu1d,"M&M conferences, grand rounds, and academic case libraries",6,TBD,,planned,
-REQ-Edu2a-001,Edu,Edu2,Edu2a,"Simulation scenarios and reusable clinical workflows",6,TBD,,planned,
-REQ-Edu2b-001,Edu,Edu2,Edu2b,"Simulation data isolation and production safeguards",6,TBD,,planned,
-REQ-Edu2c-001,Edu,Edu2,Edu2c,"Instructor controls and drill execution",6,TBD,,planned,
-REQ-Edu2d-001,Edu,Edu2,Edu2d,"Performance assessment, feedback, and debriefing",6,TBD,,planned,
-REQ-Edu3a-001,Edu,Edu3,Edu3a,"Study registry, ethics approval, and authorized purpose",6,TBD,,planned,
-REQ-Edu3b-001,Edu,Edu3,Edu3b,"Controlled research datasets and de-identification",6,TBD,,planned,
-REQ-Edu3c-001,Edu,Edu3,Edu3c,"Research provenance, audit, disclosure, and operational safeguards",6,TBD,,planned,
+REQ-Adm4b-001,Adm,Adm4,Adm4b,"Requisitions, purchasing, goods receipt, and vendor matching",5,TBD,,partial,"tests/registers.rs registers: Vendors, Orders (docs/16-registers-and-inpatient.md)"
+REQ-Adm4c-001,Adm,Adm4,Adm4c,"Stock ledger, batch/expiry control, FEFO, and reconciliation",2,TBD,,partial,"tests/clinical.rs stock receive, FEFO issue, count, expiry and reorder list with a ledger per item"
+REQ-Adm4d-001,Adm,Adm4,Adm4d,"Reservation, issue, consumption, returns, and charge linkage",2,TBD,,partial,tests/clinical.rs dispensing from the soonest-expiring batch with stock and bill following; tests/prescriptions.rs written prescriptions in the pharmacy list; returns not built
+REQ-Edu1a-001,Edu,Edu1,Edu1a,CME and mandatory staff training programs,6,TBD,,partial,"tests/hr.rs training sessions, attendance, results, ratings; CME credit points not built (docs/13-staff-hr-payroll.md); tests/registers.rs registers: CME sessions (docs/16-registers-and-inpatient.md)"
+REQ-Edu1b-001,Edu,Edu1,Edu1b,"Competency assessment, certification, and renewal",6,TBD,,partial,tests/registers.rs registers: Competency (docs/16-registers-and-inpatient.md)
+REQ-Edu1c-001,Edu,Edu1,Edu1c,"Residency rotations, supervision, and procedure logbooks",6,TBD,,partial,tests/registers.rs registers: Residents (docs/16-registers-and-inpatient.md)
+REQ-Edu1d-001,Edu,Edu1,Edu1d,"M&M conferences, grand rounds, and academic case libraries",6,TBD,,partial,tests/registers.rs registers: Teaching (docs/16-registers-and-inpatient.md)
+REQ-Edu2a-001,Edu,Edu2,Edu2a,Simulation scenarios and reusable clinical workflows,6,TBD,,partial,tests/registers.rs registers: Scenarios (docs/16-registers-and-inpatient.md)
+REQ-Edu2b-001,Edu,Edu2,Edu2b,Simulation data isolation and production safeguards,6,TBD,,partial,tests/registers.rs registers: Safety checks (docs/16-registers-and-inpatient.md)
+REQ-Edu2c-001,Edu,Edu2,Edu2c,Instructor controls and drill execution,6,TBD,,partial,tests/registers.rs registers: Drills (docs/16-registers-and-inpatient.md)
+REQ-Edu2d-001,Edu,Edu2,Edu2d,"Performance assessment, feedback, and debriefing",6,TBD,,partial,tests/registers.rs registers: Debriefs (docs/16-registers-and-inpatient.md)
+REQ-Edu3a-001,Edu,Edu3,Edu3a,"Study registry, ethics approval, and authorized purpose",6,TBD,,partial,tests/registers.rs registers: Ethics reviews (docs/16-registers-and-inpatient.md)
+REQ-Edu3b-001,Edu,Edu3,Edu3b,Controlled research datasets and de-identification,6,TBD,,partial,tests/registers.rs registers: Datasets (docs/16-registers-and-inpatient.md)
+REQ-Edu3c-001,Edu,Edu3,Edu3c,"Research provenance, audit, disclosure, and operational safeguards",6,TBD,,partial,tests/registers.rs registers: Study checks (docs/16-registers-and-inpatient.md)
 REQ-Edu3d-001,Edu,Edu3,Edu3d,"SOP and protocol micro-library",3,TBD,Adm3a,partial,tests/med1.rs approval/conflict; registry test (docs/02-med1-emergency.md)
-REQ-Edu4a-001,Edu,Edu4,Edu4a,"Approved patient education content",2,TBD,,planned,
-REQ-Edu4b-001,Edu,Edu4,Edu4b,"Personalized assignment, language, and accessibility",2,TBD,,planned,
-REQ-Edu4c-001,Edu,Edu4,Edu4c,"Print and secure digital delivery",6,TBD,,planned,
-REQ-Edu4d-001,Edu,Edu4,Edu4d,"Acknowledgment, teach-back, follow-up, and privacy",6,TBD,,planned,
+REQ-Edu4a-001,Edu,Edu4,Edu4a,Approved patient education content,2,TBD,,partial,tests/registers.rs registers: Leaflets (docs/16-registers-and-inpatient.md)
+REQ-Edu4b-001,Edu,Edu4,Edu4b,"Personalized assignment, language, and accessibility",2,TBD,,partial,tests/registers.rs registers: Education plans (docs/16-registers-and-inpatient.md)
+REQ-Edu4c-001,Edu,Edu4,Edu4c,Print and secure digital delivery,6,TBD,,partial,tests/registers.rs registers: Sessions (docs/16-registers-and-inpatient.md)
+REQ-Edu4d-001,Edu,Edu4,Edu4d,"Acknowledgment, teach-back, follow-up, and privacy",6,TBD,,partial,tests/registers.rs registers: Teach-back (docs/16-registers-and-inpatient.md)

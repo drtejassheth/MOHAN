@@ -64,10 +64,66 @@ impl Ctx {
 pub async fn refresh_me(ctx: Ctx) {
     let (m, c) = (api::get("/v1/me").await, api::get("/v1/catalog").await);
     if let (Ok(m), Ok(c)) = (m, c) {
+        // The letterhead first: setting `me` swaps the screen, and the screen that asked may be gone by then.
+        crate::print::load_hospital().await;
         let (mut me, mut rings) = (ctx.me, ctx.rings);
+        // Another person at this computer: nothing the last person had open or was told is carried over.
+        let who = format!("{} {}", m["user"].str_("id"), m["facility"].str_("id"));
+        if LAST_USER.peek().as_deref() != Some(who.as_str()) {
+            forget_last_person();
+            *LAST_USER.write() = Some(who);
+        }
         rings.set(c.arr("rings"));
         me.set(Some(m));
     }
+}
+
+/// Moves a hover tip (`.info`) sideways when it would be cut off by the edge of the page.
+const TIP_FIT: &str = r#"
+(function () {
+  if (window.__mohanTips) return;
+  window.__mohanTips = true;
+  function fit(e) {
+    var el = e.target && e.target.closest ? e.target.closest('.info') : null;
+    if (!el) return;
+    el.style.setProperty('--tip-shift', '0px');
+    var cs = getComputedStyle(el, '::after');
+    var w = parseFloat(cs.width) || 0;
+    if (!w) return;
+    if (cs.boxSizing !== 'border-box') {
+      w += (parseFloat(cs.paddingLeft) || 0) + (parseFloat(cs.paddingRight) || 0) + (parseFloat(cs.borderLeftWidth) || 0) + (parseFloat(cs.borderRightWidth) || 0);
+    }
+    var r = el.getBoundingClientRect();
+    var box = el.closest('.content');
+    var left = 8, right = window.innerWidth - 8;
+    if (box) {
+      var b = box.getBoundingClientRect();
+      left = Math.max(left, b.left + box.clientLeft + 8);
+      right = Math.min(right, b.left + box.clientLeft + box.clientWidth - 8);
+    }
+    var mid = r.left + r.width / 2, shift = 0;
+    if (mid + w / 2 > right) shift = right - (mid + w / 2);
+    if (mid - w / 2 + shift < left) shift = left - (mid - w / 2);
+    el.style.setProperty('--tip-shift', Math.round(shift) + 'px');
+  }
+  document.addEventListener('mouseover', fit, true);
+  document.addEventListener('focusin', fit, true);
+})();
+"#;
+
+/// Who was signed in last on this screen (to tell when the person changes).
+static LAST_USER: GlobalSignal<Option<String>> = Signal::global(|| None);
+
+/// Clears what is kept between screens for one person: the last arrival's result, a desk notice, the open
+/// bill, a half-made booking, the open register and the remembered section tabs.
+fn forget_last_person() {
+    *crate::med1::arrival::ARRIVAL_DONE.write() = None;
+    *crate::orders::DESK_NOTICE.write() = None;
+    *crate::billing::OPEN_BILL.write() = None;
+    *crate::appointments::BOOK_PATIENT.write() = None;
+    *crate::registers::OPEN_REGISTER.write() = None;
+    crate::screens::LAST_SECTION.write().clear();
+    *crate::setup::CHANGE_PW.write() = false;
 }
 
 fn read_settings() -> Value {
@@ -84,17 +140,50 @@ fn read_theme() -> String {
     read_settings()["theme"].as_str().filter(|t| *t == "light").unwrap_or("dark").to_string()
 }
 
-/// DEVELOPMENT ONLY: the account the app opens with when the server allows password-free sign-in.
+/// The account the demonstration hospital opens with.
 pub const DEFAULT_OPEN_USER: &str = "master.demo";
 
-/// Whether the server offers password-free sign-in (None until the server has answered).
+/// Whether the demonstration hospital can be opened without a password here (None until the server has answered).
 pub static OPEN_ACCESS: GlobalSignal<Option<bool>> = Signal::global(|| None);
+
+/// What is shown to someone who is not signed in.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Gate {
+    /// The server has not said yet what is here.
+    Asking,
+    /// The demonstration hospital: opens by itself, no password.
+    Demo,
+    /// The real hospital: username and password.
+    Login,
+    /// First-time set-up of the real hospital.
+    Setup,
+}
+pub static GATE: GlobalSignal<Gate> = Signal::global(|| Gate::Asking);
+
+/// Decide what to show from what the server said: a real hospital asks for a password; a new copy opens the
+/// demonstration; a server with neither starts the set-up.
+pub async fn enter(ctx: Ctx) {
+    let s = crate::setup::status();
+    let gate = if !s.arr("hospitals").is_empty() {
+        Gate::Login
+    } else if s["demo"].flag("available") {
+        Gate::Demo
+    } else if s.flag("canSetUp") {
+        Gate::Setup
+    } else {
+        Gate::Login
+    };
+    *GATE.write() = gate;
+    if gate == Gate::Demo && ctx.me.peek().is_none() {
+        open_sign_in(ctx, &saved_user()).await;
+    }
+}
 static OPEN_ERROR: GlobalSignal<Option<String>> = Signal::global(|| None);
 static OPEN_ASKED: GlobalSignal<bool> = Signal::global(|| false);
 
 /// Sign in without a password as `username` (falling back to the default account), then load the user.
 pub async fn open_sign_in(ctx: Ctx, username: &str) -> bool {
-    let fac = read_settings()["facility"].as_str().unwrap_or("FAC-01").to_string();
+    let fac = crate::setup::status()["demo"].ostr("facilityCode").unwrap_or_else(|| "FAC-01".into());
     let mut r = api::open_login(username, &fac).await;
     if r.is_err() && username != DEFAULT_OPEN_USER {
         r = api::open_login(DEFAULT_OPEN_USER, &fac).await;
@@ -113,7 +202,7 @@ pub async fn open_sign_in(ctx: Ctx, username: &str) -> bool {
     }
 }
 
-fn saved_user() -> String {
+pub fn saved_user() -> String {
     read_settings()["user"].as_str().unwrap_or(DEFAULT_OPEN_USER).to_string()
 }
 
@@ -126,6 +215,11 @@ pub fn App() -> Element {
         rings: Signal::new(vec![]),
         route: Signal::new(Route::Home),
         theme: Signal::new(read_theme()),
+    });
+
+    // Hover tips are kept inside the screen: one near an edge is moved sideways so that all of it can be read.
+    use_hook(|| {
+        document::eval(TIP_FIT);
     });
 
     // Theme lives on <html data-theme>, so the stylesheet's :root tokens switch.
@@ -153,45 +247,83 @@ pub fn App() -> Element {
         }
     });
 
-    // Ask the server once whether it offers password-free sign-in; if so, open straight in.
+    // Ask the server once what is here (a real hospital, or only the demonstration) and open accordingly.
     use_effect(move || {
         if STATUS.read().connected && !*OPEN_ASKED.peek() && !crate::smoke::signs_in() {
             *OPEN_ASKED.write() = true;
             spawn(async move {
-                let Ok(r) = api::facilities().await else {
+                if !crate::setup::refresh().await {
                     *OPEN_ASKED.write() = false; // ask again on the next health tick
                     return;
-                };
-                let open = r.flag("openAccess");
-                *OPEN_ACCESS.write() = Some(open);
-                if open && ctx.me.peek().is_none() {
-                    open_sign_in(ctx, &saved_user()).await;
                 }
+                enter(ctx).await;
             });
         }
     });
 
-    // A 401 anywhere ends the session; with password-free sign-in the app simply signs in again.
+    // A 401 anywhere ends the session. The demonstration simply opens again — unless it was closed meanwhile
+    // (a hospital has been set up), in which case the password screen shows.
     use_effect(move || {
         if SESSION_ENDED.read().is_some() {
             let mut me = ctx.me;
             me.set(None);
-            if *OPEN_ACCESS.peek() == Some(true) {
+            if *GATE.peek() == Gate::Demo {
                 spawn(async move {
-                    open_sign_in(ctx, &saved_user()).await;
+                    crate::setup::refresh().await;
+                    enter(ctx).await;
                 });
             }
         }
     });
 
-    let signed_in = ctx.me.read().is_some();
-    // Until the server says otherwise, show "Opening…" rather than a password form.
-    let opening = !signed_in && !crate::smoke::signs_in() && *OPEN_ACCESS.read() != Some(false);
+    let me = ctx.me.read().clone();
+    let signed_in = me.is_some();
+    let gate = *GATE.read();
+    let demo_here = me.as_ref().map(|m| m.flag("demo")).unwrap_or(matches!(gate, Gate::Asking | Gate::Demo) && !crate::smoke::signs_in());
+    let must_change = me.as_ref().is_some_and(|m| m.flag("mustChangePassword"));
+    let st = crate::setup::status();
+    let (can_set_up, has_hospital) = (st.flag("canSetUp"), !st.arr("hospitals").is_empty());
     rsx! {
         style { {CSS} }
         div { class: "app", spellcheck: "false",
-            div { class: "env-banner", role: "note", title: "Development build · synthetic data only · no password (this computer only)", "TEST VERSION · NOT FOR PATIENT CARE" }
-            if signed_in { Shell {} } else if opening { Opening {} } else { Login {} }
+            if demo_here {
+                div { class: "env-banner", role: "note", title: "A practice hospital with made-up patients. Nothing here is a real record.",
+                    "DEMONSTRATION · MADE-UP PATIENTS · NOT FOR PATIENT CARE"
+                    if signed_in && can_set_up {
+                        button { class: "banner-btn", title: "Create your own hospital, with password sign-in",
+                            onclick: move |_| { spawn(async move {
+                                *GATE.write() = Gate::Setup;
+                                api::logout().await;
+                                let (mut m, mut r) = (ctx.me, ctx.route);
+                                m.set(None);
+                                r.set(Route::Home);
+                            }); }, "Set up hospital" }
+                    }
+                    if signed_in && has_hospital {
+                        button { class: "banner-btn", title: "Leave the practice hospital and sign in to your own",
+                            onclick: move |_| { spawn(async move {
+                                *GATE.write() = Gate::Login;
+                                api::logout().await;
+                                let (mut m, mut r) = (ctx.me, ctx.route);
+                                m.set(None);
+                                r.set(Route::Home);
+                            }); }, "Exit demo" }
+                    }
+                }
+            }
+            if signed_in {
+                if must_change { crate::setup::ChangePassword { forced: true, onclose: move |_| {} } } else { Shell {} }
+                if !must_change && *crate::setup::CHANGE_PW.read() {
+                    crate::setup::ChangePassword { forced: false, onclose: move |_| *crate::setup::CHANGE_PW.write() = false }
+                }
+            } else {
+                match gate {
+                    Gate::Setup => rsx! { crate::setup::SetupWizard {} },
+                    Gate::Login => rsx! { Login {} },
+                    _ if crate::smoke::signs_in() => rsx! { Login {} },
+                    _ => rsx! { Opening {} },
+                }
+            }
         }
     }
 }
@@ -233,7 +365,7 @@ fn Clock() -> Element {
     }
 }
 
-fn initials(name: &str) -> String {
+pub fn initials(name: &str) -> String {
     name.split_whitespace().filter(|w| w.chars().next().is_some_and(|c| c.is_ascii_alphabetic())).take(2).filter_map(|w| w.chars().next()).map(|c| c.to_ascii_uppercase()).collect()
 }
 
@@ -371,13 +503,26 @@ fn Login() -> Element {
     let mut err = use_signal(|| None::<String>);
     let mut busy = use_signal(|| false);
     let connected = STATUS.read().connected;
+    let st = crate::setup::status();
+    let real = st.arr("hospitals");
+    let (has_demo, can_set_up) = (st["demo"].flag("available"), st.flag("canSetUp"));
 
+    // The real hospital(s) when there are any; otherwise every facility the server has (a development server).
     use_effect(move || {
-        if STATUS.read().connected && facilities.read().is_empty() {
+        if !STATUS.read().connected {
+            return;
+        }
+        let real = crate::setup::status().arr("hospitals");
+        if !real.is_empty() {
+            if facility.peek().is_empty() || !real.iter().any(|f| f.str_("code") == *facility.peek()) {
+                facility.set(real[0].str_("code"));
+            }
+            facilities.set(real);
+        } else if facilities.peek().is_empty() {
             spawn(async move {
                 if let Ok(r) = api::facilities().await {
                     let list = r.arr("facilities");
-                    if facility.read().is_empty() {
+                    if facility.peek().is_empty() {
                         if let Some(f) = list.first() {
                             facility.set(f.str_("code"));
                         }
@@ -395,17 +540,20 @@ fn Login() -> Element {
         busy.set(true);
         err.set(None);
         spawn(async move {
-            let r = api::login(&username(), &password(), &facility()).await;
+            let r = api::login(username.read().trim(), &password(), &facility()).await;
             password.set(String::new());
             busy.set(false);
             match r {
                 Ok(_) => refresh_me(ctx).await,
+                Err(e) if e.code == "invalid_credentials" => err.set(Some("The username or password is not right. After five wrong tries the account is locked; an administrator can unlock it.".into())),
                 Err(e) => err.set(Some(e.to_string())),
             }
         });
     };
 
     let notice = SESSION_ENDED.read().clone();
+    let one = facilities.read().len() == 1;
+    let title = if real.len() == 1 { real[0].str_("name") } else { "Hospital Network".to_string() };
     rsx! {
         main { class: "login",
             div { class: "login-orbs", aria_hidden: "true", span {} span {} span {} }
@@ -413,19 +561,16 @@ fn Login() -> Element {
             div { class: "card login-card",
                 div { class: "login-brand",
                     LogoMark { size: 52 }
-                    div { h1 { "MOHAN" } p { class: "muted", "Hospital Network" } }
-                }
-                div { class: "login-rings", aria_hidden: "true",
-                    for c in ["Med", "Mnt", "Adm", "Edu"] {
-                        span { key: "{c}", class: "ring-chip ring-{c}", RingIcon { code: c.to_string() } }
-                    }
+                    div { h1 { "MOHAN" } p { class: "muted", "{title}" } }
                 }
                 StatusPill {}
                 if let Some(n) = notice { p { class: "alert alert-info", {format!("Signed out: {n}")} } }
-                label { "Facility"
-                    select { value: "{facility}", onchange: move |e| facility.set(e.value()),
-                        for f in facilities.read().iter() {
-                            option { key: "{f.str_(\"code\")}", value: f.str_("code"), selected: facility().to_string() == f.str_("code"), {format!("{} — {}", f.str_("code"), f.str_("name"))} }
+                if !one {
+                    label { "Hospital"
+                        select { value: "{facility}", onchange: move |e| facility.set(e.value()),
+                            for f in facilities.read().iter() {
+                                option { key: "{f.str_(\"code\")}", value: f.str_("code"), selected: facility().to_string() == f.str_("code"), {format!("{} — {}", f.str_("code"), f.str_("name"))} }
+                            }
                         }
                     }
                 }
@@ -441,7 +586,17 @@ fn Login() -> Element {
                 button { class: "btn btn-primary", disabled: busy() || !connected, onclick: move |_| submit(),
                     if busy() { "Signing in…" } else { "Sign in" }
                 }
-                
+                p { class: "small muted", "Forgot your password? Ask an administrator to give you a new one (IT → Access)." }
+                div { class: "login-links",
+                    if has_demo {
+                        button { class: "link", title: "A practice hospital with made-up patients; no password",
+                            // Outlives this screen, which goes away as soon as the demonstration starts opening.
+                            onclick: move |_| { dioxus::core::spawn_forever(async move { *GATE.write() = Gate::Demo; open_sign_in(ctx, &saved_user()).await; }); }, "Demo" }
+                    }
+                    if can_set_up {
+                        button { class: "link", onclick: move |_| *GATE.write() = Gate::Setup, "Set up hospital" }
+                    }
+                }
             }
         }
     }
@@ -470,12 +625,9 @@ fn Shell() -> Element {
             }
         }
     });
-    let display = me["user"].str_("displayName");
-    let roles: Vec<String> = me.arr("roles").iter().filter_map(|r| r.as_str().map(String::from)).collect();
-    let role_text = if roles.is_empty() { "no role".to_string() } else { roles.iter().map(|r| human(r).replace("hr ", "HR ")).collect::<Vec<_>>().join(", ") };
     let bg = me.arr("breakGlass");
     let rings = ctx.rings.read().clone();
-    let open_access = *OPEN_ACCESS.read() == Some(true);
+    let open_access = *OPEN_ACCESS.read() == Some(true) && me.flag("demo") && *GATE.read() == Gate::Demo;
 
     rsx! {
         header { class: "topbar",
@@ -495,23 +647,9 @@ fn Shell() -> Element {
             if open_access {
                 SwitchUser { current: me["user"].str_("username") }
             } else {
-                span { class: "user-chip", title: roles.join(", "),
-                    span { class: "avatar", aria_hidden: "true", {let i = initials(&display); if i.is_empty() { "•".to_string() } else { i }} }
-                    span { class: "user-text", "{display}" small { "{role_text}" } }
-                }
+                crate::setup::UserMenu {}
             }
             ThemeToggle {}
-            if !open_access { button { class: "icon-btn", aria_label: "Sign out", title: "Sign out",
-                onclick: move |_| {
-                    spawn(async move {
-                        api::logout().await;
-                        let (mut m, mut r) = (ctx.me, ctx.route);
-                        m.set(None);
-                        r.set(Route::Home);
-                    });
-                },
-                LogoutIcon {}
-            } }
         }
         crate::platform::UpdateBar {}
         if !bg.is_empty() {

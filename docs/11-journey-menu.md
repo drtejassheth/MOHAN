@@ -25,12 +25,12 @@ across the top of every step page and of My work.
 | 4 Tests | Laboratory · Radiology (work lists; walk-in queue folded below) · Blood Bank · Nutrition | Medical › Diagnostics |
 | 5 Pharmacy | Prescriptions · Reactions | Administration › Stores › Stock Issue |
 | 6 Ward and theatre | Wards · Operation Theatre · Maternity · Day Care | Medical › Inpatients |
-| 7 Billing | Bills · Payments · Prices | Administration › Finance |
+| 7 Billing | Bills · Payments · Prices · Insurance · Accounts | Administration › Finance |
 | 8 Discharge | Ready to leave (discharge, or Disposition for emergency patients; Follow-up booking) · Reminders | queue rows, ward beds, Administration › People › Front Office |
 
 Hospital areas: **Stores** (Stock, Purchasing, Issue, Item list), **Staff** (people, roster, leave, attendance, claims, payroll,
-hiring, appraisal, training — see `13-staff-hr-payroll.md`), **IT and audit** (Access,
-Integrations, IT support, Audit). **Departments** keeps the four-ring catalogue (including Maintenance and
+hiring, appraisal, training — see `13-staff-hr-payroll.md`), **IT and audit** (Hospital, Access,
+Integrations, IT support, Audit, Licences; Backup and Updates in the installed app). **Departments** keeps the four-ring catalogue (including Maintenance and
 Education); a section that is worked in the journey opens its step or area.
 
 ## Patient page
@@ -40,13 +40,18 @@ waiting (tests, medicines to give, the bill due). The **Now** button opens the c
 **Waiting** buttons open the work list or bill that is holding the patient, and **Then: Discharge** closes the
 visit. With no active visit it offers **1 Arrive: new visit**.
 
+Tabs: Details · Chart · Orders · Prescription · Nursing (a ward or emergency stay) · Papers (discharge summary,
+certificates, consents) · Forms · Files · Bills (with the deposit). See `14-prescriptions-and-printing.md`
+and `16-registers-and-inpatient.md`.
+
 ## Fewer duplicates
 
 - **One Discharge:** step 8 and the patient page. Removed from every queue row and ward bed.
 - **One Arrival:** the top-bar button and step 1. Removed from section queues.
 - **Forms:** the Forms page (design and quick entry) and the patient's Forms tab; no longer also under Medical Records.
 - Lab and Radiology tabs lead with their work list; patients sent straight to the section are folded under it.
-- Step pages show no generic Tasks or "Coming soon" cards (still on the Departments catalogue).
+- Step pages show no generic Tasks card (still on the Departments catalogue). No section is "Coming soon" any more:
+  each has its own screens or its registers.
 
 ## Opening step by role
 
@@ -58,6 +63,10 @@ visit. With no active visit it offers **1 Arrive: new visit**.
 | Pharmacist | 5 Pharmacy |
 | Cashier | 7 Billing › Payments |
 | Storekeeper | Stores; system administrator: IT and audit; auditor: Reports; clinical governance: Forms |
+| Insurance desk | 7 Billing › Insurance |
+| Dietitian | 4 Tests › Nutrition |
+| Maintenance, quality officer, educator | their own section in Departments (its registers) |
+| Owner of a real hospital | My work |
 | Several roles, or the development master | My work |
 
 ## Code

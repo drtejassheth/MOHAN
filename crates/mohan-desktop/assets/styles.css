@@ -443,11 +443,12 @@ button.user-chip:hover { border-color: var(--accent); }
 .info { position: relative; display: inline-grid; place-items: center; width: 17px; height: 17px; margin-left: 4px; vertical-align: middle; border-radius: 50%;
   font: italic 700 11px/1 Georgia, serif; color: var(--muted); border: 1px solid var(--border-strong); cursor: help; text-transform: none; letter-spacing: 0; }
 .info:hover, .info:focus { color: var(--accent); border-color: var(--accent); outline: none; }
-.info::after, .content-badge::after { content: attr(data-tip); position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); z-index: 60; width: max-content; max-width: 320px;
+.info::after, .content-badge::after { content: attr(data-tip); position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(calc(-50% + var(--tip-shift, 0px))); z-index: 60; width: max-content; max-width: 320px;
   padding: 8px 10px; border-radius: 9px; font: 500 12.5px/1.45 system-ui, sans-serif; font-style: normal; text-align: left; white-space: normal; letter-spacing: 0; text-transform: none;
   color: var(--text); background: linear-gradient(var(--surface), var(--surface)), var(--bg); border: 1px solid var(--border-strong); box-shadow: var(--shadow);
-  opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .12s; }
-.info:hover::after, .info:focus::after, .content-badge:hover::after, .content-badge:focus::after { opacity: 1; visibility: visible; }
+  display: none; pointer-events: none; }
+/* A hidden tip takes no room: one near the right edge used to give the page a sideways scroll bar. */
+.info:hover::after, .info:focus::after, .content-badge:hover::after, .content-badge:focus::after { display: block; }
 span.content-badge { position: relative; display: inline-flex; align-items: center; width: auto; margin: 0; padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; cursor: help; }
 span.content-badge::after { left: auto; right: 0; transform: none; }
 
@@ -532,7 +533,7 @@ select.prio { min-height: 28px; padding: 2px 6px; font-weight: 700; }
 tr.v-abnormal td, tr.v-critical td { background: color-mix(in srgb, currentColor 6%, transparent); }
 .note-line { margin: 2px 0; white-space: pre-wrap; }
 .table.dense td, .table.dense th { padding: 4px 6px; }
-.r { text-align: right; }
+.r, .table th.r, .table td.r { text-align: right; }
 .bodymap-wrap { display: flex; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
 .bodymap { position: relative; flex: none; }
 .bodymap-svg { position: absolute; inset: 0; }
@@ -624,3 +625,62 @@ input.wide { width: 100%; margin: 6px 0; }
 textarea.wide { width: 100%; margin: 6px 0; }
 label.stat-chip { flex-direction: row; align-items: center; gap: 5px; color: var(--text); letter-spacing: 0; }
 .form-field label.check, .form-field > span { display: flex; flex-direction: row; align-items: center; gap: 6px; }
+
+/* ---- Prescription writer ---- */
+.rx-writer > label, .rx-writer > .two-col { margin-bottom: 10px; }
+.rx-known { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.rx-vitals label.num input { width: 70px; }
+.rx-title { margin: 12px 0 6px; font-size: 15px; }
+.rx-med { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 8px; background: var(--surface-2); }
+.rx-med-top, .rx-med-how { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rx-med-how { margin-top: 6px; }
+.rx-med .grow { flex: 1; min-width: 180px; }
+.rx-n { font-weight: 800; min-width: 18px; color: var(--muted); }
+.rx-comp { position: relative; }
+.rx-comp input.wide { margin: 0; }
+.rx-brand { width: 170px; } .rx-dose { width: 140px; } .rx-n-days { width: 64px; }
+.rx-sugg { position: absolute; z-index: 30; left: 0; right: 0; top: 100%; max-height: 300px; overflow-y: auto; border: 1px solid var(--border-strong); border-radius: 10px; background: var(--surface-solid, var(--bg)); box-shadow: 0 14px 40px -16px #000; }
+.rx-sugg button { display: block; width: 100%; text-align: left; font: inherit; padding: 6px 10px; border: 0; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); cursor: pointer; }
+.rx-sugg button:hover { background: var(--surface-hover); }
+.rx-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.rx-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface-2); max-width: 100%; }
+.rx-chip button { border: 0; background: transparent; color: var(--muted); cursor: pointer; font: inherit; padding: 0 2px; }
+.rx-actions { margin-top: 12px; margin-bottom: 0; }
+.rx-add { margin: 2px 0 12px; }
+.rx-supply-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; padding: 6px 0 6px 12px; border-top: 1px dashed var(--border); }
+.rx-supply-line .grow { flex: 1; min-width: 240px; align-self: center; }
+.rx-supply-line select { max-width: 320px; }
+.hospital-logo { max-height: 64px; max-width: 160px; object-fit: contain; border: 1px solid var(--border); border-radius: 8px; background: #fff; padding: 4px; }
+
+/* Set-up, passwords, backups */
+.banner-btn { margin-left: 12px; font: inherit; font-size: 10.5px; letter-spacing: .06em; font-weight: 700; padding: 1px 10px; border-radius: 999px; border: 1px solid currentColor; background: transparent; color: inherit; cursor: pointer; }
+.banner-btn:hover { background: color-mix(in srgb, currentColor 16%, transparent); }
+.setup-card { width: 520px; max-width: calc(100vw - 32px); gap: 10px; }
+.setup-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.setup-two > label, .setup-card > label { display: flex; flex-direction: column; gap: 4px; }
+.login-links { display: flex; justify-content: center; gap: 18px; }
+.pw-rules { margin: 0; padding-left: 18px; color: var(--warn, #b45309); font-size: 12px; }
+p.pw-rules { padding-left: 0; }
+.modal-back { position: fixed; inset: 0; z-index: 200; background: rgba(0, 0, 0, .45); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.modal { width: 380px; max-width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 22px; background: linear-gradient(var(--surface), var(--surface)), var(--bg); box-shadow: var(--shadow); cursor: default; }
+.modal h3 { margin: 0; }
+.modal label { display: flex; flex-direction: column; gap: 4px; }
+tr.row-sub > td { background: var(--surface-2); }
+
+/* Registers (the hospital's logbooks) */
+.reg-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 12px; }
+.reg-tabs button { font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.reg-tabs button:hover { color: var(--text); }
+.reg-tabs button.on { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.reg-search { min-height: 30px; padding: 4px 10px; width: 180px; }
+.reg-table tr.reg-row { cursor: pointer; } .reg-table tr.reg-row:hover td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
+.reg-form { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin: 10px 0 14px; background: color-mix(in srgb, var(--accent) 4%, var(--surface)); }
+.reg-form .form-field { flex: 1 1 200px; } .reg-form .form-field.wide { flex: 1 1 100%; } .reg-form .form-field.check { justify-content: flex-end; }
+.reg-form textarea, .reg-form input:not([type=checkbox]), .reg-form select { width: 100%; }
+.reg-patient { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 6px 0; }
+.reg-history { margin-top: 10px; border-top: 1px dashed var(--border); padding-top: 8px; display: grid; gap: 2px; }
+.due-list { display: grid; gap: 4px; }
+.due-item { display: flex; align-items: center; gap: 10px; font: inherit; text-align: left; padding: 7px 8px; border: 0; border-radius: 8px; background: none; color: var(--text); cursor: pointer; }
+.due-item:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.struck { text-decoration: line-through; color: var(--faint); } .struck .muted { text-decoration: none; display: inline-block; }
+.dep-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }

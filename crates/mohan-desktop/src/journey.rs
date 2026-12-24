@@ -130,6 +130,8 @@ pub fn step_tabs(ctx: &Ctx, step: Step) -> Vec<(String, String)> {
             add(ctx.has("Adm2a:bill.manage"), "bills", "Bills");
             add(ctx.has("Adm2b:payment.take"), "payments", "Payments");
             add(ctx.has("Adm2a:bill.manage"), "prices", "Prices");
+            add(can_view_unit(ctx, "Adm2c"), "insurance", "Insurance");
+            add(can_view_unit(ctx, "Adm2d"), "accounts", "Accounts");
         }
         Step::Discharge => {
             // Those who send patients home or book their follow-up: doctors, nurses, front office, records.
@@ -169,10 +171,13 @@ pub fn area_tabs(ctx: &Ctx, area: Area) -> Vec<(String, String)> {
             add(true, "training", "Training");
         }
         Area::It => {
+            add(true, "hospital", "Hospital");
             add(true, "access", "Access");
             add(ctx.has("Adm3b:fhir.export"), "integrations", "Integrations");
             add(ctx.has("Adm3c:outbox.read"), "support", "IT support");
             add(ctx.has("Adm3d:audit.read"), "audit", "Audit");
+            add(can_view_unit(ctx, "Adm3a"), "licences", "Licences");
+            add(ctx.has("Adm3a:hospital.manage") && !crate::platform::WEB, "backup", "Backup");
             add(!crate::platform::WEB, "updates", "Updates");
         }
     }
@@ -191,6 +196,8 @@ pub fn route_for_section(code: &str) -> Option<Route> {
         "Adm1a" => s(Step::Arrive, "new"),
         "Adm2a" => s(Step::Billing, "bills"),
         "Adm2b" => s(Step::Billing, "payments"),
+        "Adm2c" => s(Step::Billing, "insurance"),
+        "Adm2d" => s(Step::Billing, "accounts"),
         "Adm4d" => s(Step::Pharmacy, "dispense"),
         "Adm4a" => a(Area::Stores, "items"),
         "Adm4b" => a(Area::Stores, "purchasing"),
@@ -235,6 +242,11 @@ pub fn opening_route(ctx: &Ctx) -> Option<Route> {
             "clinical_governance" => Some(Route::Forms),
             "mrd" => Some(Route::Sub("Adm1b".into())),
             "housekeeping_supervisor" => Some(Route::Sub("Mnt3a".into())),
+            "maintenance" => Some(Route::Sub("Mnt1a".into())),
+            "educator" => Some(Route::Sub("Edu1a".into())),
+            "quality_officer" => Some(Route::Sub("Adm1d".into())),
+            "insurance_desk" => st(Step::Billing, "insurance"),
+            "dietitian" => st(Step::Tests, "Med4d"),
             _ => None,
         }
     };
@@ -310,6 +322,7 @@ pub fn StepPage(step: Step, tab: String) -> Element {
                     if has("Med2a:chart.write") { crate::admin::SectionTodos { code: c.to_string() } }
                     crate::placement::UnitPatients { code: c.to_string(), can_register: false }
                     if c == "Med2a" && has("Med2a:radha.read") { crate::radha::RadhaRecords { can_import: has("Med2a:radha.import") } }
+                    crate::registers::Registers { sections: vec![c.to_string()] }
                 },
                 (Step::Tests, c) => rsx! {
                     if c == "Med4a" && has("Med4a:lab.work") { crate::orders::LabWorklist {} }
@@ -325,15 +338,25 @@ pub fn StepPage(step: Step, tab: String) -> Element {
                             crate::placement::UnitPatients { code: c.to_string(), can_register: false }
                         }
                     }
+                    crate::registers::Registers { sections: vec![c.to_string()] }
                 },
-                (Step::Pharmacy, "dispense") => rsx! { crate::orders::PharmacyQueue {} },
+                (Step::Pharmacy, "dispense") => rsx! { crate::rx::RxPharmacy {} crate::orders::PharmacyQueue {} },
                 (Step::Pharmacy, _) => rsx! { crate::stock::ReactionsList {} },
                 (Step::Ward, c) => rsx! {
                     if c == "Med3b" { crate::theatre::TheatreList {} }
                     if has("Med2a:chart.write") { crate::admin::SectionTodos { code: c.to_string() } }
                     if can_view_unit(&ctx, c) { crate::wards::WardView { code: c.to_string() } }
+                    crate::registers::Registers { sections: vec![c.to_string()] }
                 },
                 (Step::Billing, "prices") => rsx! { crate::billing::PriceList {} },
+                (Step::Billing, "insurance") => rsx! {
+                    crate::registers::Registers { sections: vec!["Adm2c".to_string()] }
+                    crate::screens::TaskQueue { code: "Adm2c".to_string(), can_work: has("Adm2c:queue.work") }
+                },
+                (Step::Billing, "accounts") => rsx! {
+                    crate::registers::Registers { sections: vec!["Adm2d".to_string()] }
+                    crate::screens::TaskQueue { code: "Adm2d".to_string(), can_work: has("Adm2d:queue.work") }
+                },
                 (Step::Billing, t) => rsx! { crate::billing::BillsScreen { key: "{t}", payments: t == "payments" } },
                 (Step::Discharge, "reminders") => rsx! { crate::admin::RemindersScreen {} },
                 (Step::Discharge, _) => rsx! { crate::patients::ActiveVisits { discharge: true } },
@@ -357,7 +380,7 @@ pub fn AreaPage(area: Area, tab: String) -> Element {
             match (area, active.as_str()) {
                 (_, "") => rsx! { div { class: "card notice", "No access" } },
                 (Area::Stores, "stock") => rsx! { crate::stock::StockScreen {} },
-                (Area::Stores, "purchasing") => rsx! { crate::stock::ReorderScreen {} },
+                (Area::Stores, "purchasing") => rsx! { crate::stock::ReorderScreen {} crate::registers::Registers { sections: vec!["Adm4b".to_string()] } },
                 (Area::Stores, "issue") => rsx! { crate::stock::IssueForm {} },
                 (Area::Stores, _) => rsx! { crate::screens::ItemsScreen { can_create: has("Adm4a:item.create") } },
                 (Area::Staff, "people") => rsx! { crate::hr::PeopleScreen {} },
@@ -370,6 +393,9 @@ pub fn AreaPage(area: Area, tab: String) -> Element {
                 (Area::Staff, "appraisal") => rsx! { crate::hr_talent::AppraisalScreen {} },
                 (Area::Staff, "training") => rsx! { crate::hr_talent::TrainingScreen {} },
                 (Area::Staff, _) => rsx! { crate::hr::MeScreen {} },
+                (Area::It, "hospital") => rsx! { crate::hospital::HospitalScreen {} },
+                (Area::It, "licences") => rsx! { crate::registers::Registers { sections: vec!["Adm3a".to_string()] } },
+        (Area::It, "backup") => rsx! { crate::setup::BackupScreen {} },
                 (Area::It, "integrations") => rsx! { crate::admin::IntegrationsScreen {} },
                 (Area::It, "support") => rsx! { crate::screens::OutboxScreen {} },
                 (Area::It, "audit") => rsx! { crate::screens::AuditScreen {} },

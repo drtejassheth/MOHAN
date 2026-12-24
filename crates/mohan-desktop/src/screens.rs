@@ -17,15 +17,20 @@ pub const IMPLEMENTED: &[&str] = &[
     "Med3a", "Med3b", "Med3c", "Med3d", "Med4a", "Med4b", "Med4c", "Med4d",
 ];
 
+/// The section has working screens: its own, or the registers it keeps.
+fn built(code: &str) -> bool {
+    IMPLEMENTED.contains(&code) || mohan_core::registers::REGISTERS.iter().any(|r| r.section == code)
+}
+
 fn live(phase: i64, code: &str) -> bool {
-    phase <= 1 || IMPLEMENTED.contains(&code)
+    phase <= 1 || built(code)
 }
 
 fn phase_label(phase: i64, code: &str) -> String {
     if phase <= 1 {
         "Phase 1 · foundation available".into()
-    } else if IMPLEMENTED.contains(&code) {
-        format!("Working (partial) · catalogue Phase {phase}, delivered early")
+    } else if built(code) {
+        format!("Working · catalogue Phase {phase}")
     } else {
         format!("Planned · Phase {phase}")
     }
@@ -113,7 +118,9 @@ pub fn Home() -> Element {
         }
         if ctx.has("Adm4d:dispense") {
             if let Ok(r) = api::get("/v1/pharmacy/queue").await {
-                c.insert(Step::Pharmacy, format!("{} to dispense", r["counts"].int("ordered") + r["counts"].int("in_progress")));
+                // Written prescriptions wait at the pharmacy too, not only the medicine orders.
+                let written = api::get("/v1/pharmacy/prescriptions").await.map(|p| p.arr("prescriptions").len() as i64).unwrap_or(0);
+                c.insert(Step::Pharmacy, format!("{} to dispense", r["counts"].int("ordered") + r["counts"].int("in_progress") + written));
             }
         }
         if ctx.has("Adm2a:bill.manage") || ctx.has("Adm2b:payment.take") {
@@ -140,6 +147,7 @@ pub fn Home() -> Element {
             Tour {}
             crate::journey::StepStrip { current: None }
             if ctx.has("Med1a:board.view") { EdSnapshot {} }
+            crate::registers::DueSoon {}
             div { class: "work-grid",
                 for (s, tab) in steps {
                     {
@@ -274,7 +282,8 @@ pub fn SubdivisionView(code: String) -> Element {
             // Sections worked in the journey (all Medical, Front Office, Rosters, Finance billing and payments, IT,
             // Stores) open on their step or area page instead (see journey::route_for_section).
             if code == "Edu3d" && has("Edu3d:content.read") { ContentRegistry { can_approve: has("Edu3d:content.approve") } }
-            if !IMPLEMENTED.contains(&code.as_str()) && phase > 1 {
+            crate::registers::Registers { sections: vec![code.clone()] }
+            if !built(&code) && phase > 1 {
                 div { class: "card notice",
                     strong { "Coming soon" }
                     Info { text: format!("{code} is scheduled for Phase {phase}. Until then this screen only shows the tasks sent to {code}, so work requested of it is still visible.") }
@@ -727,5 +736,15 @@ fn Tour() -> Element {
                 else { button { class: "btn btn-primary btn-sm", onclick: move |_| { crate::platform::store_write("tour_done", "1"); step.set(None); }, "Done" } }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod built_tests {
+    /// No department section is left as "Coming soon": each has its own screens or keeps a register.
+    #[test]
+    fn every_section_has_working_screens() {
+        let missing: Vec<String> = mohan_core::catalog::subdivisions().map(|s| s.sub.code.clone()).filter(|c| !super::built(c)).collect();
+        assert!(missing.is_empty(), "sections with nothing built: {missing:?}");
     }
 }

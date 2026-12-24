@@ -40,12 +40,12 @@ pub fn roles() -> Vec<RoleDef> {
         RoleDef { code: "doctor", name: "Doctor", description: "Assigned clinical care incl. emergency department",
             permissions: cat(
                 cat(s(&["Med2a:chart.read", "Med2a:radha.import", "Med2a:radha.read", "Med2a:radha.edit", "Adm3a:breakglass.request", "Adm3c:task.create", "Adm1a:appointment.manage",
-                        "Med2a:chart.write", "Med2a:order.place", "Med3b:theatre.schedule", "Adm3b:fhir.export"]), s(ED_CORE)),
+                        "Med2a:chart.write", "Med2a:order.place", "Med2a:rx.write", "Med3b:theatre.schedule", "Adm3b:fhir.export"]), s(ED_CORE)),
                 cat(s(&["Med1a:disposition.record", "Med1b:mtp.activate", "Med1c:fluid.authorize"]),
-                    q(&["Med1a", "Med1b", "Med1c", "Med1d", "Med2a", "Med3a", "Med3b"])),
+                    q(&["Med1a", "Med1b", "Med1c", "Med1d", "Med2a", "Med2d", "Med3a", "Med3b", "Med3c", "Med3d"])),
             ) },
         RoleDef { code: "nurse", name: "Nurse", description: "Triage, observations, fluids, code documentation (no standing chart-wide read)",
-            permissions: cat(cat(s(&["Adm3a:breakglass.request", "Adm3c:task.create", "Med2a:chart.write"]), s(ED_CORE)), q(&["Med1a", "Med1b", "Med1c", "Med1d", "Med2a", "Med3a", "Med3b"])) },
+            permissions: cat(cat(s(&["Adm3a:breakglass.request", "Adm3c:task.create", "Med2a:chart.write"]), s(ED_CORE)), q(&["Med1a", "Med1b", "Med1c", "Med1d", "Med2a", "Med2d", "Med3a", "Med3b", "Med3c", "Med3d"])) },
         RoleDef { code: "clinical_governance", name: "Clinical governance lead", description: "Reviews and approves clinical protocol versions",
             permissions: cat(s(&["Edu3d:content.read", "Edu3d:content.approve", "Adm3c:task.create", "Edu3d:form.design", "Adm3d:report.view"]), q(&["Edu3d"])) },
         RoleDef { code: "blood_bank", name: "Blood bank officer", description: "Blood component requests and issue (Med4c)",
@@ -59,14 +59,32 @@ pub fn roles() -> Vec<RoleDef> {
                 PERMISSIONS.iter().map(|(c, _)| c.to_string()).collect(),
                 subdivisions().flat_map(|sd| q(&[sd.sub.code.as_str()])).collect(),
             ) },
+        // The person who runs a small hospital and does a bit of everything. Given to the first account at set-up;
+        // only an owner can give it to someone else.
+        RoleDef { code: "owner", name: "Owner / administrator", description: "Everything in the hospital: clinical, front desk, money, stores, staff and set-up",
+            permissions: cat(
+                PERMISSIONS.iter().map(|(c, _)| c.to_string()).collect(),
+                subdivisions().flat_map(|sd| q(&[sd.sub.code.as_str()])).collect(),
+            ) },
         RoleDef { code: "storekeeper", name: "Stores / inventory", description: "Item masters and stock",
             permissions: cat(s(&["Adm4a:item.read", "Adm4a:item.create", "Adm3c:task.create", "Adm4c:stock.manage"]), q(&["Adm4a", "Adm4b", "Adm4c", "Adm4d"])) },
         RoleDef { code: "housekeeping_supervisor", name: "Housekeeping supervisor", description: "Cleaning and bed turnaround",
-            permissions: cat(s(&["Adm3c:task.create"]), q(&["Mnt3a"])) },
+            permissions: cat(s(&["Adm3c:task.create"]), q(&["Mnt3a", "Mnt3b", "Mnt3c", "Mnt3d"])) },
+        RoleDef { code: "maintenance", name: "Maintenance / biomedical", description: "Equipment, servicing, sterile supply, gases, water, generator, ambulances, power and earthing (all Maintenance sections)",
+            permissions: cat(s(&["Adm3c:task.create"]), q(&["Mnt1a", "Mnt1b", "Mnt1c", "Mnt1d", "Mnt2a", "Mnt2b", "Mnt2c", "Mnt2d", "Mnt3a", "Mnt3b", "Mnt3c", "Mnt3d", "Mnt4a", "Mnt4b", "Mnt4c", "Mnt4d"])) },
+        RoleDef { code: "quality_officer", name: "Quality and safety", description: "Incidents, fire safety, infection control, staff health and the hospital's licences",
+            permissions: cat(s(&["Adm3c:task.create", "Adm3d:report.view"]), cat(q(&["Adm1d", "Med2b", "Med2c"]), vec![queue_permission("Adm3a", QueueAccess::View)])) },
+        RoleDef { code: "educator", name: "Training and education", description: "Staff training, practice drills, research oversight and patient education (all Education sections)",
+            permissions: cat(s(&["Adm3c:task.create", "Edu3d:content.read"]),
+                q(&["Edu1a", "Edu1b", "Edu1c", "Edu1d", "Edu2a", "Edu2b", "Edu2c", "Edu2d", "Edu3a", "Edu3b", "Edu3c", "Edu4a", "Edu4b", "Edu4c", "Edu4d"])) },
+        RoleDef { code: "insurance_desk", name: "Insurance desk", description: "Insurance and scheme claims from pre-authorisation to settlement",
+            permissions: cat(s(&["Adm3c:task.create", "Adm1a:patient.read"]), q(&["Adm2c"])) },
+        RoleDef { code: "dietitian", name: "Dietitian / kitchen", description: "Diet orders, nutrition screening and kitchen checks",
+            permissions: cat(s(&["Adm3c:task.create", "Adm1a:patient.read"]), q(&["Med4d", "Mnt3d"])) },
         RoleDef { code: "auditor", name: "Auditor", description: "Audit review and break-glass review; no clinical content",
             permissions: cat(s(&["Adm3d:audit.read", "Adm3a:breakglass.review", "Adm3d:report.view"]), vec![queue_permission("Adm3d", QueueAccess::View)]) },
         RoleDef { code: "sysadmin", name: "System administrator", description: "Technical administration; no automatic clinical access",
-            permissions: cat(s(&["Adm3c:task.read_all", "Adm3c:task.create", "Adm3c:outbox.read", "Med3a:bed.configure", "Adm3a:user.manage", "Adm1c:staff.manage",
+            permissions: cat(s(&["Adm3c:task.read_all", "Adm3c:task.create", "Adm3c:outbox.read", "Med3a:bed.configure", "Adm3a:user.manage", "Adm3a:hospital.manage", "Adm1c:staff.manage",
                 "Adm3d:report.view", "Adm3b:fhir.export"]), q(&["Adm3a", "Adm3b", "Adm3c", "Adm1c"])) },
         RoleDef { code: "lab_tech", name: "Laboratory technician", description: "Sample collection and result entry (Med4a)",
             permissions: cat(s(&["Adm3c:task.create", "Adm1a:patient.read", "Med4a:lab.work"]), q(&["Med4a"])) },
@@ -103,6 +121,11 @@ pub const DEV_USERS: &[(&str, &str, &[(&str, &str)])] = &[
     ("bill.demo", "Demo Cashier", &[("cashier", "FAC-01")]),
     ("hr.demo", "Demo HR Officer", &[("hr_officer", "FAC-01")]),
     ("accounts.demo", "Demo Accountant", &[("accountant", "FAC-01")]),
+    ("maint.demo", "Demo Maintenance Engineer", &[("maintenance", "FAC-01")]),
+    ("quality.demo", "Demo Quality Officer", &[("quality_officer", "FAC-01")]),
+    ("edu.demo", "Demo Training Coordinator", &[("educator", "FAC-01")]),
+    ("claims.demo", "Demo Insurance Desk", &[("insurance_desk", "FAC-01")]),
+    ("diet.demo", "Demo Dietitian", &[("dietitian", "FAC-01")]),
     ("master.demo", "DEV Master (all access)", &[("dev_master", "FAC-01"), ("dev_master", "FAC-02")]),
 ];
 
@@ -286,14 +309,14 @@ pub async fn seed_permissions(db: &Db) -> ApiResult<()> {
 }
 
 pub async fn seed_demo_data(db: &Db) -> ApiResult<bool> {
-    if db.opt("SELECT 1 AS x FROM organization LIMIT 1", &[]).await?.is_some() {
+    if db.opt("SELECT 1 AS x FROM organization WHERE code = 'MOHAN-DEMO'", &[]).await?.is_some() {
         return Ok(false);
     }
     let pw = dev_hash().await;
     let mut c = db.conn().await?;
     let t = c.begin().await?;
     let org = t
-        .one("INSERT INTO organization (code, name) VALUES ('MOHAN-DEMO', 'Demo Multispecialty Hospital (SYNTHETIC)') RETURNING id", &[])
+        .one("INSERT INTO organization (code, name, is_demo) VALUES ('MOHAN-DEMO', 'Demo Multispecialty Hospital (SYNTHETIC)', true) RETURNING id", &[])
         .await?
         .s("id");
     let mut fac: HashMap<&str, String> = HashMap::new();
@@ -353,6 +376,28 @@ pub async fn seed_demo_data(db: &Db) -> ApiResult<bool> {
     Ok(true)
 }
 
+/// What every hospital needs before its first account: the catalogue of sections, permissions and roles,
+/// the clinical reference content and the list of tests and scans that can be ordered. No patients, no staff.
+pub async fn seed_reference(db: &Db) -> ApiResult<()> {
+    seed_catalog(db).await?;
+    seed_permissions(db).await?;
+    seed_clinical_content(db).await?;
+    seed_orderables(db).await?;
+    Ok(())
+}
+
+/// A starting price list (code, name, category, price in paise, section that charges it on arrival).
+/// The hospital changes the prices in Billing → Prices.
+pub const STARTER_SERVICES: &[(&str, &str, &str, i32, Option<&str>)] = &[
+    ("ED-REG", "Emergency registration", "Registration", 10000, Some("Med1a")),
+    ("OPD-CONSULT", "OPD consultation", "Consultation", 30000, Some("Med2a")),
+    ("TELE-CONSULT", "Teleconsultation", "Consultation", 20000, Some("Med2d")),
+    ("WARD-DAY", "Ward bed (per day)", "Bed", 100000, None),
+    ("THEATRE", "Theatre charges", "Procedure", 500000, None),
+    ("DRESSING", "Dressing", "Procedure", 15000, None),
+    ("INJECTION", "Injection charge", "Procedure", 5000, None),
+];
+
 pub async fn seed_all(db: &Db) -> ApiResult<()> {
     seed_catalog(db).await?;
     seed_permissions(db).await?;
@@ -363,7 +408,38 @@ pub async fn seed_all(db: &Db) -> ApiResult<()> {
     seed_demo_beds(db).await?;
     seed_orderables(db).await?;
     seed_pharmacy_and_prices(db).await?;
+    seed_prescription_demo(db).await?;
     backfill_phonetics(db).await?;
+    Ok(())
+}
+
+/// Demo letterhead and demo doctors' registration details, so a prescription can be written and printed straight
+/// away. Clearly synthetic; never overwrites what was entered in the app.
+pub async fn seed_prescription_demo(db: &Db) -> ApiResult<()> {
+    db.exec(
+        "UPDATE facility SET address = 'Plot 1, Sample Road, Demo Nagar 380001 (SYNTHETIC)', phone = '00000 00000', timings = 'OPD 9 am to 1 pm, 5 pm to 8 pm',
+                registration_no = 'DEMO-CE-0001', tagline = 'Demonstration data only'
+          WHERE code = 'FAC-01' AND address IS NULL AND updated_at IS NULL AND org_id IN (SELECT id FROM organization WHERE code = 'MOHAN-DEMO')",
+        &[],
+    )
+    .await?;
+    for (username, qualification, specialty, reg) in [
+        ("dr.demo", "MBBS, MD (Medicine)", "General medicine", "DEMO-00001"),
+        ("dr2.demo", "MBBS, MS (Surgery)", "General surgery", "DEMO-00002"),
+        ("master.demo", "MBBS", "General practice", "DEMO-00000"),
+    ] {
+        db.exec(
+            "INSERT INTO staff_profile (user_id, cadre, qualification, specialty, council, registration_no)
+             SELECT u.id, 'doctor', $2, $3, 'Demo Medical Council (SYNTHETIC)', $4 FROM app_user u JOIN organization o ON o.id = u.org_id AND o.code = 'MOHAN-DEMO'
+              WHERE u.username = $1
+             ON CONFLICT (user_id) DO UPDATE SET qualification = COALESCE(staff_profile.qualification, EXCLUDED.qualification),
+               specialty = COALESCE(staff_profile.specialty, EXCLUDED.specialty), council = COALESCE(staff_profile.council, EXCLUDED.council),
+               registration_no = EXCLUDED.registration_no
+             WHERE staff_profile.registration_no IS NULL",
+            &p![username, qualification, specialty, reg],
+        )
+        .await?;
+    }
     Ok(())
 }
 
@@ -441,15 +517,7 @@ pub async fn seed_pharmacy_and_prices(db: &Db) -> ApiResult<()> {
     let Some(f) = db.opt("SELECT id FROM facility WHERE code = 'FAC-01'", &[]).await? else { return Ok(()) };
     let Some(store) = db.opt("SELECT id FROM app_user WHERE username = 'store.demo'", &[]).await? else { return Ok(()) };
     let (fid, uid) = (f.s("id"), store.s("id"));
-    for (code, name, cat, price, auto) in [
-        ("ED-REG", "Emergency registration", "Registration", 10000, Some("Med1a")),
-        ("OPD-CONSULT", "OPD consultation", "Consultation", 30000, Some("Med2a")),
-        ("TELE-CONSULT", "Teleconsultation", "Consultation", 20000, Some("Med2d")),
-        ("WARD-DAY", "Ward bed (per day)", "Bed", 100000, None),
-        ("THEATRE", "Theatre charges", "Procedure", 500000, None),
-        ("DRESSING", "Dressing", "Procedure", 15000, None),
-        ("INJECTION", "Injection charge", "Procedure", 5000, None),
-    ] {
+    for (code, name, cat, price, auto) in STARTER_SERVICES.iter().copied() {
         db.exec(
             "INSERT INTO billable_service (facility_id, code, name, category, price_paise, auto_unit_code) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (facility_id, code) DO NOTHING",
             &p![&fid, code, name, cat, price, auto],
